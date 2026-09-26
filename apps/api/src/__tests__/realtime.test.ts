@@ -479,5 +479,62 @@ describe('Realtime & Socket.IO Integration Tests', () => {
       servicesClient.disconnect();
     }
   });
+
+  it('restores room subscriptions and receives events after client reconnects', async () => {
+    const client = Client(serverUrl, {
+      transports: ['websocket'],
+      reconnection: false,
+    });
+
+    try {
+      // 1. Initial connect
+      await new Promise<void>((resolve) => {
+        client.on('connect', () => resolve());
+      });
+
+      // 2. Setup subscription handler that re-runs on connect (pattern used by useRealtime hooks)
+      const subscribeFootfall = () => {
+        client.emit(REALTIME_TOPICS.FOOTFALL_SUBSCRIBE, {});
+      };
+      subscribeFootfall();
+      client.on('connect', subscribeFootfall);
+
+      // 3. Disconnect socket manually
+      client.disconnect();
+      await new Promise((r) => setTimeout(r, 50));
+      assert.strictEqual(client.connected, false);
+
+      // 4. Reconnect socket
+      const reconnectPromise = new Promise<void>((resolve) => {
+        client.on('connect', () => resolve());
+      });
+      client.connect();
+      await reconnectPromise;
+      assert.strictEqual(client.connected, true);
+
+      // Allow room join packet to be processed by server
+      await new Promise((r) => setTimeout(r, 50));
+
+      // 5. Setup event listener for event after reconnection
+      const footfallPromise = new Promise<FootfallUpdatedPayload>((resolve) => {
+        client.once(REALTIME_EVENTS.FOOTFALL_UPDATED, (p: FootfallUpdatedPayload) => resolve(p));
+      });
+
+      // 6. Emit event on server
+      eventBus.emit(REALTIME_EVENTS.FOOTFALL_UPDATED, {
+        eventType: FootfallEventType.IN,
+        gateId: 'reconnect-gate-01',
+        currentOccupancy: 88,
+        timestamp: new Date().toISOString(),
+      });
+
+      // 7. Verify event was received after reconnect
+      const received = await footfallPromise;
+      assert.strictEqual(received.gateId, 'reconnect-gate-01');
+      assert.strictEqual(received.currentOccupancy, 88);
+    } finally {
+      client.disconnect();
+    }
+  });
 });
 

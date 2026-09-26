@@ -10,6 +10,7 @@ export interface HealthCheckResponse {
 // Canonical User Roles (§1)
 export enum UserRole {
   CUSTOMER = 'CUSTOMER',
+  OPERATOR = 'OPERATOR',
   ADMIN = 'ADMIN',
 }
 
@@ -180,7 +181,7 @@ export const IssueTicketSchema = z.object({
   priority: z.number().int().min(1, 'Priority must be at least 1').default(1),
 });
 
-export type IssueTicketInput = z.infer<typeof IssueTicketSchema>;
+export type IssueTicketInput = z.input<typeof IssueTicketSchema>;
 
 export const CallNextTicketSchema = z.object({
   counterId: z.string().uuid('Valid counter ID is required'),
@@ -248,6 +249,7 @@ export const REALTIME_EVENTS = {
   FOOTFALL_UPDATED: 'footfall.updated',
   PREDICTION_UPDATED: 'prediction.updated',
   SERVICE_UPDATED: 'service.updated',
+  NOTIFICATION_CREATED: 'notification.created',
 } as const;
 
 export type RealtimeEventName = (typeof REALTIME_EVENTS)[keyof typeof REALTIME_EVENTS];
@@ -263,6 +265,8 @@ export const REALTIME_TOPICS = {
   PREDICTION_UNSUBSCRIBE: 'prediction:unsubscribe',
   SERVICES_SUBSCRIBE: 'services:subscribe',
   SERVICES_UNSUBSCRIBE: 'services:unsubscribe',
+  USER_SUBSCRIBE: 'user:subscribe',
+  USER_UNSUBSCRIBE: 'user:unsubscribe',
 } as const;
 
 export type RealtimeTopic = (typeof REALTIME_TOPICS)[keyof typeof REALTIME_TOPICS];
@@ -445,3 +449,40 @@ export interface RecalculatePredictionResponseDTO {
   predictions: PredictionSummaryDTO[];
   generatedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Notification Schemas & DTO Types (Phase 13)
+// ---------------------------------------------------------------------------
+
+export interface UserSubscriptionInput {
+  userId: string;
+}
+
+export interface NotificationDTO {
+  id: string;
+  ticketId: string | null;
+  userId: string | null;
+  channel: NotificationChannel;
+  recipient: string;
+  message: string;
+  status: NotificationStatus;
+  read: boolean;
+  sentAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  ticket?: TicketDTO | null;
+}
+
+export interface NotificationCreatedPayload {
+  notification: NotificationDTO;
+}
+
+export const GetNotificationsQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(100).optional().default(50),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => val === 'true'),
+});
+
+export type GetNotificationsQueryInput = z.infer<typeof GetNotificationsQuerySchema>;

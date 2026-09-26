@@ -59,6 +59,22 @@ This document defines the HTTP REST and WebSocket API specifications for the GAT
 - **Description**: Retrieves single service details by ID.
 - **Response**: `200 OK` — `ServiceDTO` | `404 Not Found`
 
+### `GET /api/services/:id/queue`
+- **Auth**: Public / Optional `requireAuth`
+- **Description**: Retrieves live queue state, waiting count, active counters count, effective duration, and estimated wait time for a service.
+- **Response**: `200 OK` — `ServiceEtaResult`
+```json
+{
+  "serviceId": "uuid",
+  "waitingCount": 2,
+  "activeCountersCount": 1,
+  "effectiveDurationSeconds": 900,
+  "estimatedWaitSeconds": 1800,
+  "demandLevel": "HIGH"
+}
+```
+- **Errors**: `404 Not Found` (Service not found)
+
 ### `POST /api/services`
 - **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
 - **Request Body**:
@@ -493,5 +509,50 @@ Socket.IO server operates on the unified HTTP server (`ws://` / `http://` transp
   "timestamp": "2026-09-23T10:05:00.000Z"
 }
 ```
+
+#### 5. `notification.created`
+- **Target Room**: `user:<userId>` / `ticket:<ticketId>`
+- **Trigger**: New in-app notification generated (turn called, approaching threshold, ticket completed).
+- **Payload**:
+```json
+{
+  "notification": {
+    "id": "uuid",
+    "ticketId": "uuid",
+    "userId": "uuid",
+    "channel": "WEB_PUSH",
+    "recipient": "in-app",
+    "message": "Your token A014 is now being served. Please proceed to Counter 3.",
+    "status": "SENT",
+    "read": false,
+    "sentAt": "2026-09-23T10:05:00.000Z",
+    "createdAt": "2026-09-23T10:05:00.000Z",
+    "updatedAt": "2026-09-23T10:05:00.000Z"
+  }
+}
+```
+
+---
+
+## Notifications Module API (§13)
+
+### `GET /api/notifications`
+- **Auth**: `requireAuth`
+- **Description**: Returns notification feed for the current authenticated user in newest-first order.
+- **Query Params**:
+  - `limit` (integer, default `50`)
+  - `unreadOnly` (boolean, optional)
+- **Response**: `200 OK` — `NotificationDTO[]`
+
+### `PATCH /api/notifications/:id/read`
+- **Auth**: `requireAuth`
+- **Description**: Marks a specific notification as read.
+- **Response**: `200 OK` — `NotificationDTO`
+- **Errors**: `404 Not Found` (Notification does not exist or belong to user)
+
+### `POST /api/notifications/read-all`
+- **Auth**: `requireAuth`
+- **Description**: Marks all unread notifications for current authenticated user as read.
+- **Response**: `200 OK` — `{ "success": true, "count": number }`
 
 

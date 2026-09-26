@@ -3,9 +3,11 @@ import { useParams, useLocation, Link } from 'react-router-dom';
 import { TicketDTO, QueuePositionDTO, TicketUpdatedPayload } from '@gatimaan/shared';
 import { TicketLiveCard } from '../components/customer/TicketLiveCard.js';
 import { CancelTicketModal } from '../components/customer/CancelTicketModal.js';
+import { YourTurnAlert } from '../components/customer/YourTurnAlert.js';
 import { LoadingState, ErrorState, AlertBanner } from '../components/ui/FeedbackStates.js';
 import { Badge } from '../components/ui/Badge.js';
 import { useTicketSubscription } from '../hooks/useRealtime.js';
+import { useSocketConnection, useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import {
   setActiveTicketId,
   clearActiveTicketId,
@@ -128,7 +130,18 @@ export function TicketTrackingPage() {
 
   useTicketSubscription(resolvedTicketId, handleRealtimeUpdate);
 
-  // 3. Cancel Ticket Handler
+  // 3. Socket Connection State & Reconnect Recovery (Phase 14)
+  const { liveState, connected } = useSocketConnection();
+
+  const handleSocketReconnect = useCallback(() => {
+    if (ticketId) {
+      void fetchTicketData(ticketId);
+    }
+  }, [ticketId, fetchTicketData]);
+
+  useOnSocketReconnect(handleSocketReconnect);
+
+  // 4. Cancel Ticket Handler
   const handleConfirmCancel = async () => {
     const targetId = ticket?.id || ticketId;
     if (!targetId) return;
@@ -185,9 +198,18 @@ export function TicketTrackingPage() {
           <span>Services Catalogue</span>
         </Link>
 
-        <Badge variant="success" size="sm" dot pulse>
-          Live Realtime Pass
-        </Badge>
+        <div className="flex items-center gap-2">
+          {connected ? (
+            <Badge variant="success" size="sm" dot pulse>
+              Live Realtime Pass
+            </Badge>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              <span>{liveState === 'reconnecting' ? 'Reconnecting…' : 'Live updates paused'}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Cancellation Error Alert */}
@@ -225,6 +247,9 @@ export function TicketTrackingPage() {
         onConfirm={handleConfirmCancel}
         onClose={() => setShowCancelModal(false)}
       />
+
+      {/* Enhanced High-Priority Turn Alert Modal */}
+      <YourTurnAlert ticket={ticket} />
     </div>
   );
 }

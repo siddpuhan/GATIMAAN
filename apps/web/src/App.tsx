@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { UserRole } from '@gatimaan/shared';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.js';
 import { CitizenHeader } from './components/citizen/CitizenHeader.js';
@@ -25,15 +25,23 @@ function ActiveTokenRedirect() {
   return <Navigate to="/services" replace />;
 }
 
-export function App() {
-  const location = useLocation();
-
-  // Accessibility Controls: Font Scale and High Contrast Mode
-  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
-  const [highContrast, setHighContrast] = useState(false);
-
-  const isAdminRoute = location.pathname.startsWith('/admin');
-
+/**
+ * CitizenLayout (Public Citizen Portal Layout):
+ * Renders the Madhya Pradesh identity strip, tricolor accent, CitizenHeader,
+ * main citizen content, and CitizenFooter.
+ * Strictly isolated to public citizen routes only.
+ */
+function CitizenLayout({
+  fontScale,
+  setFontScale,
+  highContrast,
+  setHighContrast,
+}: {
+  fontScale: 'sm' | 'md' | 'lg';
+  setFontScale: (scale: 'sm' | 'md' | 'lg') => void;
+  highContrast: boolean;
+  setHighContrast: (contrast: boolean) => void;
+}) {
   const fontScaleClass =
     fontScale === 'sm' ? 'text-scale-sm' : fontScale === 'lg' ? 'text-scale-lg' : 'text-scale-md';
 
@@ -43,7 +51,7 @@ export function App() {
         highContrast ? 'theme-high-contrast' : ''
       }`}
     >
-      {/* 1. Skip to Main Content Link (Keyboard & Screen-Reader Accessible) */}
+      {/* 1. Skip to Main Content Link */}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-slate-950 focus:text-white focus:rounded-lg focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-400 font-bold text-xs"
@@ -141,54 +149,63 @@ export function App() {
         aria-hidden="true"
       />
 
-      {/* 3. Citizen navigation header (Phase U1 — reusable component) */}
+      {/* 3. Citizen navigation header */}
       <CitizenHeader />
 
       {/* 4. Main Landmark Content Area */}
       <main
         id="main-content"
         tabIndex={-1}
-        className={`flex-1 w-full focus:outline-none ${
-          isAdminRoute
-            ? 'max-w-none px-3 sm:px-5 lg:px-6 xl:px-8 py-3 sm:py-4 lg:py-5'
-            : 'max-w-[1440px] mx-auto p-4 sm:p-6 lg:px-8 xl:px-10 lg:py-8'
-        }`}
+        className="flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 lg:px-8 xl:px-10 lg:py-8 focus:outline-none"
       >
-        <Routes>
-          {/* Public Landing Page */}
-          <Route path="/" element={<LandingPage />} />
-
-          {/* Citizen Service Catalogue */}
-          <Route path="/services" element={<CitizenServicesPage />} />
-
-          {/* Redundant Dashboard & Legacy Routes -> Consolidated Live Pass / Services Redirect */}
-          <Route path="/dashboard" element={<ActiveTokenRedirect />} />
-          <Route path="/track" element={<ActiveTokenRedirect />} />
-          <Route path="/ticket" element={<ActiveTokenRedirect />} />
-
-          {/* Specific Ticket Live-Status Pages */}
-          <Route path="/ticket/:id" element={<TicketTrackingPage />} />
-          <Route path="/tickets/:id" element={<TicketTrackingPage />} />
-
-          {/* Clerk Auth Pages */}
-          <Route path="/sign-in/*" element={<SignInPage />} />
-          <Route path="/sign-up/*" element={<SignUpPage />} />
-
-          {/* Admin / Operator Portal Shell with persistent sidebar & nested routes */}
-          <Route
-            path="/admin/*"
-            element={
-              <ProtectedRoute allowedRoles={[UserRole.ADMIN]}>
-                <AdminShellPage />
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
+        <Outlet />
       </main>
 
-      {/* 5. Citizen footer (Phase U1 — reusable component, content preserved) */}
+      {/* 5. Citizen Footer */}
       <CitizenFooter />
     </div>
+  );
+}
+
+export function App() {
+  // Accessibility Controls: Font Scale and High Contrast Mode
+  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
+  const [highContrast, setHighContrast] = useState(false);
+
+  return (
+    <Routes>
+      {/* 1. Public Citizen Routes wrapped in CitizenLayout */}
+      <Route
+        element={
+          <CitizenLayout
+            fontScale={fontScale}
+            setFontScale={setFontScale}
+            highContrast={highContrast}
+            setHighContrast={setHighContrast}
+          />
+        }
+      >
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/services" element={<CitizenServicesPage />} />
+        <Route path="/dashboard" element={<ActiveTokenRedirect />} />
+        <Route path="/track" element={<ActiveTokenRedirect />} />
+        <Route path="/ticket" element={<ActiveTokenRedirect />} />
+        <Route path="/ticket/:id" element={<TicketTrackingPage />} />
+        <Route path="/tickets/:id" element={<TicketTrackingPage />} />
+        <Route path="/sign-in/*" element={<SignInPage />} />
+        <Route path="/sign-up/*" element={<SignUpPage />} />
+      </Route>
+
+      {/* 2. Admin / Operator Portal Shell with persistent sidebar & nested routes (NO CitizenLayout or CitizenHeader) */}
+      <Route
+        path="/admin/*"
+        element={
+          <ProtectedRoute allowedRoles={[UserRole.ADMIN, UserRole.OPERATOR]}>
+            <AdminShellPage />
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
   );
 }
 

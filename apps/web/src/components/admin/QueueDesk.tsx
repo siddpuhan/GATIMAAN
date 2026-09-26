@@ -16,6 +16,7 @@ import {
   useTicketSubscription,
   useServicesSubscription,
 } from '../../hooks/useRealtime.js';
+import { useSocketConnection, useOnSocketReconnect } from '../../hooks/useSocketConnection.js';
 import { WaitTimeDisplay } from '../customer/WaitTimeDisplay.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
@@ -24,6 +25,7 @@ import { LoadingState } from '../ui/FeedbackStates.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 const STORAGE_COUNTER_KEY = 'gatimaan_admin_desk_counter_id';
+const STORAGE_SERVICE_KEY = 'gatimaan_admin_desk_service_id';
 const STORAGE_TICKET_KEY = 'gatimaan_admin_desk_active_ticket_id';
 
 const KNOWN_SERVICE_METADATA: Record<string, { hindi: string; category: string }> = {
@@ -50,7 +52,9 @@ export function QueueDesk() {
   const [selectedCounterId, setSelectedCounterId] = useState<string | null>(() => {
     return sessionStorage.getItem(STORAGE_COUNTER_KEY);
   });
-  const [selectedServiceId, setSelectedServiceId] = useState<string>(''); // '' means All Services
+  const [selectedServiceId, setSelectedServiceId] = useState<string>(() => {
+    return sessionStorage.getItem(STORAGE_SERVICE_KEY) || '';
+  });
   const [activeTicket, setActiveTicket] = useState<TicketDTO | null>(null);
 
   const [queueMetrics, setQueueMetrics] = useState<{
@@ -66,6 +70,25 @@ export function QueueDesk() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [servingDuration, setServingDuration] = useState<string>('00:00');
+
+  // Fetch live queue metrics for a specific service ID
+  const fetchQueueMetrics = useCallback(async (serviceId: string) => {
+    if (!serviceId) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/services/${serviceId}/queue`);
+      if (res.ok) {
+        const data = await res.json();
+        setQueueMetrics({
+          waitingCount: data.waitingCount,
+          activeCountersCount: data.activeCountersCount || 0,
+          estimatedWaitSeconds: data.estimatedWaitSeconds ?? null,
+          demandLevel: data.demandLevel || DemandLevel.LOW,
+        });
+      }
+    } catch {
+      // Ignore background telemetry fetch error
+    }
+  }, []);
 
   // 1. Fetch initial counters and active services
   const fetchData = useCallback(async () => {
@@ -88,11 +111,27 @@ export function QueueDesk() {
 
       const countersData: CounterWithSessionDTO[] = await countersRes.json();
       const servicesData: ServiceDTO[] = servicesRes.ok ? await servicesRes.json() : [];
+      const activeServices = servicesData.filter((s) => s.isActive);
 
       setCounters(countersData);
-      setServices(servicesData.filter((s) => s.isActive));
+      setServices(activeServices);
 
-      // Auto-select counter: match active session of logged-in admin, or stored ID, or first counter
+      // Restore stored service ID if still active, or default to first active service
+      const storedServiceId = sessionStorage.getItem(STORAGE_SERVICE_KEY);
+      let targetServiceId = '';
+      if (storedServiceId && activeServices.some((s) => s.id === storedServiceId)) {
+        targetServiceId = storedServiceId;
+      } else if (activeServices.length > 0) {
+        targetServiceId = activeServices[0].id;
+        sessionStorage.setItem(STORAGE_SERVICE_KEY, targetServiceId);
+      }
+
+      if (targetServiceId) {
+        setSelectedServiceId(targetServiceId);
+        void fetchQueueMetrics(targetServiceId);
+      }
+
+      // Auto-select counter: match active session of logged-in operator, or stored ID, or first counter
       if (countersData.length > 0) {
         setSelectedCounterId((current) => {
           if (current && countersData.some((c) => c.id === current)) {
@@ -118,11 +157,19 @@ export function QueueDesk() {
     } finally {
       setInitialLoading(false);
     }
-  }, [getToken, user]);
+  }, [getToken, user, fetchQueueMetrics]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Refetch queue metrics whenever selectedServiceId changes
+  useEffect(() => {
+    if (selectedServiceId) {
+      sessionStorage.setItem(STORAGE_SERVICE_KEY, selectedServiceId);
+      void fetchQueueMetrics(selectedServiceId);
+    }
+  }, [selectedServiceId, fetchQueueMetrics]);
 
   // 2. Recover active ticket for desk from storage if present
   const recoverActiveTicket = useCallback(async () => {
@@ -206,6 +253,19 @@ export function QueueDesk() {
   }, []);
 
   useServicesSubscription(handleServiceUpdated);
+
+  // 6. Socket Connection & Reconnect Recovery (Phase 14)
+  const { liveState, connected: isSocketConnected } = useSocketConnection();
+
+  const handleSocketReconnect = useCallback(() => {
+    void fetchData();
+    if (selectedServiceId) {
+      void fetchQueueMetrics(selectedServiceId);
+    }
+    void recoverActiveTicket();
+  }, [fetchData, selectedServiceId, fetchQueueMetrics, recoverActiveTicket]);
+
+  useOnSocketReconnect(handleSocketReconnect);
 
   // Auto-dismiss notification toasts after 4 seconds
   useEffect(() => {
@@ -526,8 +586,14 @@ export function QueueDesk() {
                 </h3>
               </div>
 
-              {/* Live Shift Status */}
-              <div>
+              {/* Live Shift & Connection Status */}
+              <div className="flex items-center gap-2">
+                {!isSocketConnected && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    {liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}
+                  </span>
+                )}
                 {hasActiveSession ? (
                   <Badge variant="success" size="md" dot pulse>
                     Shift Active
@@ -682,6 +748,20 @@ export function QueueDesk() {
                     Desk #{selectedCounter?.counterNumber || '-'} is open and waiting. Click the primary button
                     below to summon the next citizen according to FIFO priority.
                   </p>
+                  {queueMetrics !== null && (
+                    <div className="pt-1">
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                        queueMetrics.waitingCount > 0
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : 'bg-slate-100 text-slate-600 border border-slate-200'
+                      }`}>
+                        <span className={`w-2 h-2 rounded-full ${queueMetrics.waitingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-slate-400'}`} />
+                        {queueMetrics.waitingCount > 0
+                          ? `${queueMetrics.waitingCount} citizen${queueMetrics.waitingCount > 1 ? 's' : ''} waiting in queue`
+                          : 'No citizens currently waiting'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Primary Action Button: CALL NEXT (The dominant action on the page) */}
@@ -775,16 +855,16 @@ export function QueueDesk() {
             </CardContent>
           </Card>
 
-          {/* Queue Filter Card */}
+          {/* Assigned Service Queue Card */}
           <Card>
             <CardHeader>
-              <CardTitle>Queue Priority Filter</CardTitle>
-              <CardDescription>Filter tickets summoned to this desk</CardDescription>
+              <CardTitle>Assigned Service Queue</CardTitle>
+              <CardDescription>Department service queue operated by this desk</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 block">
-                  Service Specialization
+                  Operating Service
                 </label>
                 <select
                   value={selectedServiceId}
@@ -795,7 +875,6 @@ export function QueueDesk() {
                   disabled={isActionPending}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
                 >
-                  <option value="">All Services (Global FIFO)</option>
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
                       [{s.prefix}] {s.name}
@@ -804,9 +883,7 @@ export function QueueDesk() {
                 </select>
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                {selectedServiceId
-                  ? 'Desk will prioritize tickets issued for this specific service.'
-                  : 'Desk will pull from any waiting service queue based on arrival order.'}
+                Desk operates the queue of the selected department service.
               </p>
             </CardContent>
           </Card>

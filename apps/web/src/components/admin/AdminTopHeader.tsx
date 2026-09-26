@@ -1,6 +1,8 @@
 import React from 'react';
 import { useUser, UserButton } from '@clerk/clerk-react';
+import { useSocketConnection } from '../../hooks/useSocketConnection.js';
 import { Badge } from '../ui/Badge.js';
+import { NotificationCenter } from '../citizen/NotificationCenter.js';
 
 interface AdminTopHeaderProps {
   title: string;
@@ -14,6 +16,7 @@ export function AdminTopHeader({
   onToggleMobileSidebar,
 }: AdminTopHeaderProps) {
   const { user } = useUser();
+  const { liveState, connected } = useSocketConnection();
 
   const operatorName = user?.fullName || user?.firstName || 'Admin Operator';
   const operatorEmail = user?.primaryEmailAddress?.emailAddress || '';
@@ -56,20 +59,20 @@ export function AdminTopHeader({
         <div className="flex items-center gap-3 sm:gap-4">
           {/* Live System Indicator */}
           <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>System Online</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                connected
+                  ? 'bg-emerald-500 animate-pulse'
+                  : liveState === 'reconnecting'
+                  ? 'bg-amber-500 animate-pulse'
+                  : 'bg-slate-400'
+              }`}
+            />
+            <span>{connected ? 'System Online' : liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}</span>
           </div>
 
-          {/* Quick Notification Bell (Placeholder) */}
-          <button
-            type="button"
-            className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition relative"
-            title="System Notifications"
-            aria-label="Notifications"
-          >
-            <span className="text-sm">🔔</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 absolute top-1 right-1" />
-          </button>
+          {/* Quick Notification Bell */}
+          <NotificationCenter />
 
           <div className="h-5 w-px bg-slate-200 hidden sm:block" />
 

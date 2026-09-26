@@ -7,6 +7,7 @@ import {
 } from '@gatimaan/shared';
 import { requireAuth, requireRole, syncUserMiddleware } from '../middleware/auth.js';
 import { servicesService } from '../services/servicesService.js';
+import { etaService } from '../services/etaService.js';
 
 export const servicesRouter = Router();
 
@@ -29,6 +30,17 @@ servicesRouter.get('/api/services', async (req: Request, res: Response, next: Ne
     const includeInactive = isAdmin ? req.query.includeInactive !== 'false' : false;
     const services = await servicesService.listServices(includeInactive);
     res.status(200).json(services);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/services/:id/queue - Retrieve live queue state and waiting metrics for a service
+servicesRouter.get('/api/services/:id/queue', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const eta = await etaService.calculateServiceEta(id);
+    res.status(200).json(eta);
   } catch (err) {
     next(err);
   }

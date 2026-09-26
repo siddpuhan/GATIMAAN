@@ -58,3 +58,38 @@ export function useSocketConnection(): { liveState: LiveState; connected: boolea
 
   return { liveState, connected };
 }
+
+/**
+ * useOnSocketReconnect (Phase 14): Triggers a callback whenever the Socket.IO
+ * connection is re-established after a disconnection or reconnection event.
+ * Use this to perform a targeted REST state refresh so missed updates are recovered.
+ */
+export function useOnSocketReconnect(onReconnect: () => void): void {
+  const hasDisconnectedRef = useState({ value: false })[0];
+
+  useEffect(() => {
+    const socket = getSocket();
+
+    const handleDisconnect = () => {
+      hasDisconnectedRef.value = true;
+    };
+
+    const handleReconnect = () => {
+      if (hasDisconnectedRef.value) {
+        hasDisconnectedRef.value = false;
+        onReconnect();
+      }
+    };
+
+    socket.on('disconnect', handleDisconnect);
+    socket.on('connect', handleReconnect);
+    socket.io.on('reconnect', handleReconnect);
+
+    return () => {
+      socket.off('disconnect', handleDisconnect);
+      socket.off('connect', handleReconnect);
+      socket.io.off('reconnect', handleReconnect);
+    };
+  }, [onReconnect, hasDisconnectedRef]);
+}
+

@@ -51,8 +51,14 @@ export function extractRoleFromAuth(auth?: AuthData | (() => AuthData)): UserRol
     (publicMetadata?.role as string | undefined) ||
     (claims?.role as string | undefined);
 
-  if (typeof rawRole === 'string' && rawRole.toUpperCase() === UserRole.ADMIN) {
-    return UserRole.ADMIN;
+  if (typeof rawRole === 'string') {
+    const normalized = rawRole.toUpperCase();
+    if (normalized === UserRole.ADMIN) {
+      return UserRole.ADMIN;
+    }
+    if (normalized === UserRole.OPERATOR) {
+      return UserRole.OPERATOR;
+    }
   }
 
   return UserRole.CUSTOMER;

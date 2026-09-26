@@ -27,7 +27,21 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
     );
   });
 
-  it('should fallback safely to UserRole.CUSTOMER when metadata is missing or not ADMIN', () => {
+  it('should extract UserRole.OPERATOR when publicMetadata role is OPERATOR', () => {
+    const authWithMetadata = {
+      userId: 'user_operator_123',
+      sessionClaims: {
+        publicMetadata: { role: 'OPERATOR' },
+      },
+    };
+
+    assert.equal(
+      extractRoleFromAuth(authWithMetadata as unknown as Request['auth']),
+      UserRole.OPERATOR
+    );
+  });
+
+  it('should fallback safely to UserRole.CUSTOMER when metadata is missing or not elevated', () => {
     const authNoMetadata = {
       userId: 'user_cust_123',
       sessionClaims: {},
@@ -58,8 +72,7 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
     assert.equal(response.body.error, 'Unauthorized');
   });
 
-  it('should block non-admin users from admin routes with 403 Forbidden', async () => {
-    // Controlled test app with simulated customer auth context
+  it('should block CUSTOMER users from admin routes with 403 Forbidden', async () => {
     const testApp = express();
     testApp.use((req: Request, _res: Response, next) => {
       req.auth = () => ({
@@ -78,8 +91,50 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
     assert.equal(response.body.error, 'Forbidden');
   });
 
-  it('should allow admin users through requireRole(UserRole.ADMIN)', async () => {
-    // Controlled test app with simulated admin auth context
+  it('should allow OPERATOR users access to operational endpoints [ADMIN, OPERATOR]', async () => {
+    const testApp = express();
+    testApp.use((req: Request, _res: Response, next) => {
+      req.auth = () => ({
+        userId: 'user_operator_test',
+        sessionClaims: { metadata: { role: 'OPERATOR' } },
+      });
+      next();
+    });
+    testApp.get(
+      '/operational-test',
+      requireAuth,
+      requireRole([UserRole.ADMIN, UserRole.OPERATOR]),
+      (_req, res) => {
+        res.json({ success: true, authorized: true });
+      }
+    );
+
+    const response = await request(testApp).get('/operational-test');
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.authorized, true);
+  });
+
+  it('should block OPERATOR users from ADMIN-only endpoints with 403 Forbidden', async () => {
+    const testApp = express();
+    testApp.use((req: Request, _res: Response, next) => {
+      req.auth = () => ({
+        userId: 'user_operator_test',
+        sessionClaims: { metadata: { role: 'OPERATOR' } },
+      });
+      next();
+    });
+    testApp.get('/admin-only-test', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
+      res.json({ ok: true });
+    });
+
+    const response = await request(testApp).get('/admin-only-test');
+
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error, 'Forbidden');
+  });
+
+  it('should allow ADMIN users access to both ADMIN-only and operational endpoints', async () => {
     const testApp = express();
     testApp.use((req: Request, _res: Response, next) => {
       req.auth = () => ({
@@ -89,13 +144,24 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
       next();
     });
     testApp.get('/admin-test', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
-      res.json({ success: true, authorized: true });
+      res.json({ success: true, admin: true });
     });
+    testApp.get(
+      '/operational-test',
+      requireAuth,
+      requireRole([UserRole.ADMIN, UserRole.OPERATOR]),
+      (_req, res) => {
+        res.json({ success: true, operational: true });
+      }
+    );
 
-    const response = await request(testApp).get('/admin-test');
+    const resAdmin = await request(testApp).get('/admin-test');
+    assert.equal(resAdmin.status, 200);
+    assert.equal(resAdmin.body.admin, true);
 
-    assert.equal(response.status, 200);
-    assert.equal(response.body.authorized, true);
+    const resOp = await request(testApp).get('/operational-test');
+    assert.equal(resOp.status, 200);
+    assert.equal(resOp.body.operational, true);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   FootfallUpdatedPayload,
   PredictionUpdatedPayload,
   ServiceUpdatedPayload,
+  NotificationCreatedPayload,
 } from '@gatimaan/shared';
 import { getSocket } from '../lib/socket.js';
 
@@ -22,8 +23,12 @@ export function useTicketSubscription(
 
     const socket = getSocket();
 
-    // Subscribe to ticket room
-    socket.emit(REALTIME_TOPICS.TICKET_SUBSCRIBE, { ticketId });
+    const subscribe = () => {
+      socket.emit(REALTIME_TOPICS.TICKET_SUBSCRIBE, { ticketId });
+    };
+
+    subscribe();
+    socket.on('connect', subscribe);
 
     // Event listener
     const handleUpdate = (payload: TicketUpdatedPayload) => {
@@ -35,6 +40,7 @@ export function useTicketSubscription(
     socket.on(REALTIME_EVENTS.TICKET_UPDATED, handleUpdate);
 
     return () => {
+      socket.off('connect', subscribe);
       socket.off(REALTIME_EVENTS.TICKET_UPDATED, handleUpdate);
       socket.emit(REALTIME_TOPICS.TICKET_UNSUBSCRIBE, { ticketId });
     };
@@ -53,8 +59,12 @@ export function useQueueSubscription(
 
     const socket = getSocket();
 
-    // Subscribe to queue room
-    socket.emit(REALTIME_TOPICS.QUEUE_SUBSCRIBE, { serviceId });
+    const subscribe = () => {
+      socket.emit(REALTIME_TOPICS.QUEUE_SUBSCRIBE, { serviceId });
+    };
+
+    subscribe();
+    socket.on('connect', subscribe);
 
     // Event listener
     const handleUpdate = (payload: QueueUpdatedPayload) => {
@@ -66,6 +76,7 @@ export function useQueueSubscription(
     socket.on(REALTIME_EVENTS.QUEUE_UPDATED, handleUpdate);
 
     return () => {
+      socket.off('connect', subscribe);
       socket.off(REALTIME_EVENTS.QUEUE_UPDATED, handleUpdate);
       socket.emit(REALTIME_TOPICS.QUEUE_UNSUBSCRIBE, { serviceId });
     };
@@ -81,11 +92,17 @@ export function useServicesSubscription(
   useEffect(() => {
     const socket = getSocket();
 
-    socket.emit(REALTIME_TOPICS.SERVICES_SUBSCRIBE);
+    const subscribe = () => {
+      socket.emit(REALTIME_TOPICS.SERVICES_SUBSCRIBE);
+    };
+
+    subscribe();
+    socket.on('connect', subscribe);
 
     socket.on(REALTIME_EVENTS.SERVICE_UPDATED, onUpdate);
 
     return () => {
+      socket.off('connect', subscribe);
       socket.off(REALTIME_EVENTS.SERVICE_UPDATED, onUpdate);
       socket.emit(REALTIME_TOPICS.SERVICES_UNSUBSCRIBE);
     };
@@ -101,11 +118,17 @@ export function useFootfallSubscription(
   useEffect(() => {
     const socket = getSocket();
 
-    socket.emit(REALTIME_TOPICS.FOOTFALL_SUBSCRIBE);
+    const subscribe = () => {
+      socket.emit(REALTIME_TOPICS.FOOTFALL_SUBSCRIBE);
+    };
+
+    subscribe();
+    socket.on('connect', subscribe);
 
     socket.on(REALTIME_EVENTS.FOOTFALL_UPDATED, onUpdate);
 
     return () => {
+      socket.off('connect', subscribe);
       socket.off(REALTIME_EVENTS.FOOTFALL_UPDATED, onUpdate);
       socket.emit(REALTIME_TOPICS.FOOTFALL_UNSUBSCRIBE);
     };
@@ -121,13 +144,55 @@ export function usePredictionSubscription(
   useEffect(() => {
     const socket = getSocket();
 
-    socket.emit(REALTIME_TOPICS.PREDICTION_SUBSCRIBE);
+    const subscribe = () => {
+      socket.emit(REALTIME_TOPICS.PREDICTION_SUBSCRIBE);
+    };
+
+    subscribe();
+    socket.on('connect', subscribe);
 
     socket.on(REALTIME_EVENTS.PREDICTION_UPDATED, onUpdate);
 
     return () => {
+      socket.off('connect', subscribe);
       socket.off(REALTIME_EVENTS.PREDICTION_UPDATED, onUpdate);
       socket.emit(REALTIME_TOPICS.PREDICTION_UNSUBSCRIBE);
     };
   }, [onUpdate]);
 }
+
+/**
+ * Subscribes to realtime in-app notifications for an authenticated user.
+ */
+export function useUserNotifications(
+  userId: string | null | undefined,
+  onNotification: (payload: NotificationCreatedPayload) => void
+): void {
+  useEffect(() => {
+    if (!userId) return;
+
+    const socket = getSocket();
+
+    const subscribe = () => {
+      socket.emit(REALTIME_TOPICS.USER_SUBSCRIBE, { userId });
+    };
+
+    subscribe();
+    socket.on('connect', subscribe);
+
+    const handleNotification = (payload: NotificationCreatedPayload) => {
+      if (payload?.notification?.userId === userId) {
+        onNotification(payload);
+      }
+    };
+
+    socket.on(REALTIME_EVENTS.NOTIFICATION_CREATED, handleNotification);
+
+    return () => {
+      socket.off('connect', subscribe);
+      socket.off(REALTIME_EVENTS.NOTIFICATION_CREATED, handleNotification);
+      socket.emit(REALTIME_TOPICS.USER_UNSUBSCRIBE, { userId });
+    };
+  }, [userId, onNotification]);
+}
+

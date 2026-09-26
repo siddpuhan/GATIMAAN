@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { SignedIn, SignedOut, UserButton } from '@clerk/clerk-react';
 import { getActiveTicketId } from '../../lib/ticketStorage.js';
+import { NotificationCenter } from './NotificationCenter.js';
 
 /**
  * GATIMAAN Citizen Header.
@@ -137,9 +138,10 @@ export function CitizenHeader() {
           </nav>
         </div>
 
-        {/* User control */}
+        {/* User control & Notifications */}
         <div className="flex items-center gap-3 shrink-0">
           <SignedIn>
+            <NotificationCenter />
             <UserButton afterSignOutUrl="/" />
           </SignedIn>
           <SignedOut>

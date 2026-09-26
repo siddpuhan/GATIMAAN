@@ -5,6 +5,7 @@ import { ServiceDTO, TicketDTO, ServiceUpdatedPayload } from '@gatimaan/shared';
 import { ServiceGrid } from '../components/customer/ServiceGrid.js';
 import { ActiveTicketBanner } from '../components/customer/ActiveTicketBanner.js';
 import { useServicesSubscription } from '../hooks/useRealtime.js';
+import { useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { AlertBanner } from '../components/ui/FeedbackStates.js';
 import { Button } from '../components/ui/Button.js';
 import {
@@ -85,6 +86,14 @@ export function CitizenServicesPage() {
     fetchServices();
     checkActiveTicket();
   }, [fetchServices, checkActiveTicket]);
+
+  // Reconnection recovery (Phase 14)
+  const handleSocketReconnect = useCallback(() => {
+    void fetchServices();
+    void checkActiveTicket();
+  }, [fetchServices, checkActiveTicket]);
+
+  useOnSocketReconnect(handleSocketReconnect);
 
   // Handle URL query parameter serviceId for returning authenticated users
   useEffect(() => {

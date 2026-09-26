@@ -188,4 +188,18 @@ describe('Services API Integration Tests', () => {
     assert.equal(res.status, 404);
     assert.equal(res.body.error, 'NotFoundError');
   });
+
+  it('should allow public/operator to GET /api/services/:id/queue and return queue metrics', async () => {
+    const app = createApp();
+    const activeService = await prisma.service.findFirst({ where: { isActive: true } });
+    assert.ok(activeService);
+
+    const res = await request(app).get(`/api/services/${activeService.id}/queue`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.serviceId, activeService.id);
+    assert.equal(typeof res.body.waitingCount, 'number');
+    assert.equal(typeof res.body.activeCountersCount, 'number');
+    assert.equal(typeof res.body.effectiveDurationSeconds, 'number');
+    assert.ok('demandLevel' in res.body);
+  });
 });

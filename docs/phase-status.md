@@ -98,6 +98,26 @@ This document tracks the progress and verification status across all phases of t
   - [x] Persistent `PredictionSnapshot` records and on-demand recalculation (`recalculateAllPredictions`)
   - [x] Admin endpoints: `GET /api/prediction/current`, `GET /api/prediction/snapshots`, `POST /api/prediction/recalculate`
   - [x] Realtime `prediction.updated` broadcasting to Socket.IO `'prediction'` room
+- [x] **Phase 13: In-App Notifications & Enhanced 'YOUR TURN' Experience**
+  - [x] Database persistence in `notifications` table
+  - [x] SMS abstraction (`SmsProvider`, `ConsoleSmsProvider`) without Twilio dependency
+  - [x] Event-driven lifecycle triggers (`ticket.called`, `ticket.completed`, approaching-turn threshold with deduplication)
+  - [x] Authenticated citizen routes (`GET /api/notifications`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`)
+  - [x] Socket.IO realtime user room delivery (`user:{userId}`) and `notification.created` event
+  - [x] Customer UI Notification Center with unread badge in header
+  - [x] Enhanced "YOUR TURN" alert with modal popup, Web Audio chime, Vibration API, and sessionStorage deduplication
+  - [x] Comprehensive automated unit & integration test suite passing
+
+- [x] **Phase 14: Real-time Polish, Reconnect Handling & Edge States**
+  - [x] Reconnection recovery hook (`useOnSocketReconnect`) with targeted REST refreshes
+  - [x] Automatic room subscription restoration upon Socket.IO reconnection
+  - [x] Citizen ticket tracking resilience across network disconnect/reconnect and terminal state updates
+  - [x] Truthful connection state indicators across Citizen and Admin interfaces (`Live` / `Reconnecting…` / `Offline`)
+  - [x] Truthful IoT hardware gate device telemetry (online / last-seen elapsed time / standby)
+  - [x] Resilient Queue Desk state synchronization and operational desk actions
+  - [x] Clean layout separation between `CitizenLayout` (Public/Citizen) and `AdminShellPage` (Admin/Operator) eliminating duplicated headers
+  - [x] Automated reconnection integration tests passing cleanly
+
   - [x] Zero external ML/LLM/Python dependencies (100% pure TypeScript)
 
 ## Citizen Portal UI/UX Rebuild (Phases U1–U5)

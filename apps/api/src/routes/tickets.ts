@@ -11,8 +11,12 @@ import { BadRequestError } from '../errors/appErrors.js';
 
 export const ticketsRouter = Router();
 
-// Guard for admin desk operations
-const adminDeskGuard = [requireAuth, requireRole(UserRole.ADMIN), syncUserMiddleware];
+// Guard for operational desk operations (accessible by ADMIN and OPERATOR)
+const operationalDeskGuard = [
+  requireAuth,
+  requireRole([UserRole.ADMIN, UserRole.OPERATOR]),
+  syncUserMiddleware,
+];
 
 // POST /api/tickets/issue - Issue a new queue ticket (requires authenticated citizen/user)
 ticketsRouter.post(
@@ -62,7 +66,7 @@ ticketsRouter.get(
 // POST /api/tickets/call-next - Call next waiting ticket to counter
 ticketsRouter.post(
   '/api/tickets/call-next',
-  ...adminDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;
@@ -92,7 +96,7 @@ ticketsRouter.post(
 // POST /api/tickets/:id/serve - Start serving a called ticket
 ticketsRouter.post(
   '/api/tickets/:id/serve',
-  ...adminDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;
@@ -122,7 +126,7 @@ ticketsRouter.post(
 // POST /api/tickets/:id/complete - Complete service for ticket
 ticketsRouter.post(
   '/api/tickets/:id/complete',
-  ...adminDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;
@@ -152,7 +156,7 @@ ticketsRouter.post(
 // POST /api/tickets/:id/skip - Mark called ticket as no-show / skip
 ticketsRouter.post(
   '/api/tickets/:id/skip',
-  ...adminDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;

@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { NavLink, Link } from 'react-router-dom';
+import { useUser } from '@clerk/clerk-react';
+import { UserRole } from '@gatimaan/shared';
 
 interface AdminSidebarProps {
   isOpen: boolean;
@@ -18,13 +20,12 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const NAV_GROUPS: NavGroup[] = [
+const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
       { name: 'Overview', path: '/admin', icon: '📊', exact: true },
       { name: 'Queue Desk', path: '/admin/queue', icon: '🪑' },
-      { name: 'Queue Operations', path: '/admin/queue-operations', icon: '⚡' },
     ],
   },
   {
@@ -45,13 +46,32 @@ const NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'SYSTEM',
     items: [
-      { name: 'Notifications', path: '/admin/notifications', icon: '🔔' },
       { name: 'Settings', path: '/admin/settings', icon: '⚙️' },
     ],
   },
 ];
 
+const OPERATOR_NAV_GROUPS: NavGroup[] = [
+  {
+    groupName: 'OPERATE',
+    items: [
+      { name: 'Queue Desk', path: '/admin/queue', icon: '🪑' },
+    ],
+  },
+];
+
 export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
+  const { user } = useUser();
+
+  const rawRole = (user?.publicMetadata as { role?: string })?.role;
+  const isAdmin = rawRole?.toUpperCase() === UserRole.ADMIN;
+
+  const navGroups = useMemo(() => {
+    return isAdmin ? ADMIN_NAV_GROUPS : OPERATOR_NAV_GROUPS;
+  }, [isAdmin]);
+
+  const homePath = isAdmin ? '/admin' : '/admin/queue';
+
   return (
     <>
       {/* Mobile Backdrop */}
@@ -65,13 +85,13 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-auto ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:sticky lg:top-[57px] lg:h-[calc(100vh-57px)] lg:shrink-0 lg:z-20 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
         <div className="p-4 sm:p-5 border-b border-slate-800/80 flex items-center justify-between">
-          <Link to="/admin" className="flex items-center gap-2.5 group" onClick={onCloseMobile}>
+          <Link to={homePath} className="flex items-center gap-2.5 group" onClick={onCloseMobile}>
             <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 text-white flex items-center justify-center font-black text-sm group-hover:bg-slate-700 transition">
               G
             </div>
@@ -80,7 +100,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
                 GATIMAAN
               </span>
               <span className="text-[10px] text-slate-400 font-medium tracking-wider uppercase block">
-                Admin Command
+                {isAdmin ? 'Admin Command' : 'Operator Console'}
               </span>
             </div>
           </Link>
@@ -98,7 +118,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
 
         {/* Grouped Navigation Links */}
         <nav className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-5 text-xs">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div key={group.groupName} className="space-y-1">
               <span className="px-2.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase block mb-1">
                 {group.groupName}

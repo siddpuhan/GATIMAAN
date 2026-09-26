@@ -2,7 +2,6 @@ import React from 'react';
 import { ServiceDTO } from '@gatimaan/shared';
 import { formatWaitTime } from './WaitTimeDisplay.js';
 import { Button } from '../ui/Button.js';
-import { Badge } from '../ui/Badge.js';
 
 interface ServiceCardProps {
   service: ServiceDTO;

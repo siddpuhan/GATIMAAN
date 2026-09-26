@@ -1,7 +1,7 @@
 import React from 'react';
 import { useUser, SignedIn, SignedOut, RedirectToSignIn } from '@clerk/clerk-react';
 import { UserRole } from '@gatimaan/shared';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card.js';
 
 interface ProtectedRouteProps {
@@ -26,10 +26,21 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
       <SignedIn>
         {(() => {
           const rawRole = (user?.publicMetadata as { role?: string })?.role;
+          const normalized = rawRole?.toUpperCase();
           const userRole =
-            rawRole?.toUpperCase() === UserRole.ADMIN ? UserRole.ADMIN : UserRole.CUSTOMER;
+            normalized === UserRole.ADMIN
+              ? UserRole.ADMIN
+              : normalized === UserRole.OPERATOR
+                ? UserRole.OPERATOR
+                : UserRole.CUSTOMER;
 
           if (allowedRoles && !allowedRoles.includes(userRole)) {
+            // OPERATOR attempting to reach an ADMIN-only area gets redirected to their operational queue desk
+            if (userRole === UserRole.OPERATOR) {
+              return <Navigate to="/admin/queue" replace />;
+            }
+
+            // CUSTOMER attempting to reach staff portal gets restricted view with exit link
             return (
               <div className="max-w-md mx-auto mt-12">
                 <Card>
@@ -43,8 +54,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
                     <p className="text-xs text-slate-600 leading-relaxed">
                       Your authenticated account has role{' '}
                       <strong className="font-mono text-slate-900 font-bold">{userRole}</strong>.
-                      This administrative queue operations console requires{' '}
-                      <strong className="font-mono text-slate-900 font-bold">ADMIN</strong> access privileges.
+                      This section requires elevated staff privileges.
                     </p>
                     <div className="pt-2">
                       <Link
