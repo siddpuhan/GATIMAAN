@@ -20,7 +20,7 @@ export function AdminPlaceholderPage({
   icon = '📊',
 }: AdminPlaceholderPageProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex items-center gap-2 text-xs text-slate-500">
         <Link to="/admin" className="hover:text-slate-800 transition">
           Admin Portal
@@ -31,8 +31,8 @@ export function AdminPlaceholderPage({
         <span className="font-semibold text-slate-900">{title}</span>
       </div>
 
-      <Card className="p-4 sm:p-6">
-        <CardHeader className="text-center sm:text-left space-y-2">
+      <Card className="p-4 sm:p-6 bg-white border border-slate-200 shadow-sm">
+        <CardHeader className="text-center sm:text-left space-y-2 pb-4 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-2xl">
@@ -55,15 +55,6 @@ export function AdminPlaceholderPage({
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
             <h4 className="font-bold text-slate-900 text-sm">Module Purpose & Scope</h4>
             <p className="leading-relaxed">{description}</p>
-          </div>
-
-          <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 space-y-1">
-            <h5 className="font-bold">Phase 1 Navigation Integration</h5>
-            <p className="text-[11px] text-amber-800 leading-relaxed">
-              This module route is registered and safely integrated within the GATIMAAN Admin Sidebar
-              navigation. Full analytical charts, predictive models, and notification engines will be
-              implemented in subsequent project phases.
-            </p>
           </div>
 
           <div className="flex items-center gap-3 pt-2">

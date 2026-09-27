@@ -28,6 +28,36 @@ The platform is structured into two core user workflows:
 
 ---
 
+## 🏛️ Information Architecture & Workspace Roles
+
+GATIMAAN enforces a clear, role-aware operational model across all endpoints and UI surfaces:
+
+### 1. Persona Navigation & Access Model
+- **CUSTOMER:**
+  - `→ Citizen Portal` (Discover services, generate digital token, track live queue, view wait times).
+  - No access to administrative or operator controls.
+- **OPERATOR:**
+  - `OPERATE → Queue Desk` (`/admin/queue`): The single unified operational workspace to open counter shifts, call next tickets, serve citizens, complete sessions, and record no-shows.
+  - Automatic redirect away from administrative configuration, insight, or system routes.
+- **ADMIN (Admin Command Centre):**
+  - **OPERATE:**
+    - `Overview` (`/admin`): Real-time Center Command telemetry (active desks, services, footfall, demand levels, live predictions).
+    - `Queue Desk` (`/admin/queue`): Operational desk.
+  - **CONFIGURE:**
+    - `Services` (`/admin/services`): Department & service catalog management.
+    - `Counters & Desks` (`/admin/counters`): Physical desk registry and shift configuration.
+  - **INSIGHT:**
+    - `Footfall` (`/admin/footfall`): Real-time IoT gate monitoring & hourly footfall trends.
+    - `Analytics` (`/admin/analytics`): Operational SLAs, wait times, throughput analytics.
+    - `Predictions` (`/admin/predictions`): Statistical queue ETA & demand surge projections.
+  - **SYSTEM:**
+    - `Settings` (`/admin/settings`): Centre operating hours and system configurations.
+
+### 2. Operational Workspace Rule
+`Queue Desk` (`/admin/queue`) is the **sole, canonical operational workspace**. All legacy `Queue Operations` duplicates have been removed to guarantee clean state and prevent double-calling race conditions.
+
+---
+
 ## 🛠️ Technology Stack
 
 | Layer | Technologies |
@@ -249,5 +279,3 @@ Run the project quality verification commands:
 - **Role-Based Routing:** Sensitive admin endpoints and UI routes are protected via verified Clerk JWT tokens.
 - **Safe Fallbacks:** Frontend components gracefully handle offline states, network latency, and empty queues without layout jumping.
 - **Accessibility:** Meets WCAG guidelines with keyboard `Escape` dismissals, high-contrast text tags, and ARIA live regions for realtime queue updates.
-
-

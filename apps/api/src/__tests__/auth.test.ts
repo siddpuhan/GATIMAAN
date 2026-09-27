@@ -81,14 +81,13 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
       });
       next();
     });
-    testApp.get('/admin-test', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
+    testApp.get('/admin-only', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
       res.json({ ok: true });
     });
 
-    const response = await request(testApp).get('/admin-test');
-
-    assert.equal(response.status, 403);
-    assert.equal(response.body.error, 'Forbidden');
+    const custRes = await request(testApp).get('/admin-only');
+    assert.equal(custRes.status, 403);
+    assert.equal(custRes.body.error, 'Forbidden');
   });
 
   it('should allow OPERATOR users access to operational endpoints [ADMIN, OPERATOR]', async () => {

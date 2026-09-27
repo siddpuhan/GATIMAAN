@@ -54,7 +54,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
                     <p className="text-xs text-slate-600 leading-relaxed">
                       Your authenticated account has role{' '}
                       <strong className="font-mono text-slate-900 font-bold">{userRole}</strong>.
-                      This section requires elevated staff privileges.
+                      This section requires authorized access privileges.
                     </p>
                     <div className="pt-2">
                       <Link

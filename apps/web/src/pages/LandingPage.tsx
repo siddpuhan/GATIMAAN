@@ -706,5 +706,3 @@ export function LandingPage() {
     </div>
   );
 }
-
-

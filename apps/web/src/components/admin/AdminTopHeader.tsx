@@ -20,6 +20,7 @@ export function AdminTopHeader({
 
   const operatorName = user?.fullName || user?.firstName || 'Admin Operator';
   const operatorEmail = user?.primaryEmailAddress?.emailAddress || '';
+  const roleDisplay = ((user?.publicMetadata as { role?: string })?.role || 'ADMIN').toUpperCase();
 
   return (
     <header className="bg-white border-b border-slate-200 py-3 px-4 sm:px-6 sticky top-0 z-30 shadow-2xs">
@@ -86,8 +87,8 @@ export function AdminTopHeader({
                 <span className="text-[10px] text-slate-500 truncate max-w-[120px]">
                   {operatorEmail}
                 </span>
-                <Badge variant="navy" size="sm" className="text-[9px] px-1 py-0">
-                  ADMIN
+                <Badge variant="navy" size="sm" className="text-[9px] px-1 py-0 uppercase">
+                  {roleDisplay}
                 </Badge>
               </div>
             </div>

@@ -112,7 +112,6 @@ export function QueueDesk() {
       const countersData: CounterWithSessionDTO[] = await countersRes.json();
       const servicesData: ServiceDTO[] = servicesRes.ok ? await servicesRes.json() : [];
       const activeServices = servicesData.filter((s) => s.isActive);
-
       setCounters(countersData);
       setServices(activeServices);
 
@@ -202,6 +201,11 @@ export function QueueDesk() {
   const selectedCounter = useMemo(() => {
     return counters.find((c) => c.id === selectedCounterId) || null;
   }, [counters, selectedCounterId]);
+
+  // Find currently selected service object
+  const selectedService = useMemo(() => {
+    return services.find((s) => s.id === selectedServiceId) || null;
+  }, [services, selectedServiceId]);
 
   // Check if selected counter has an active session
   const hasActiveSession = Boolean(selectedCounter?.currentSession?.isActive);
@@ -635,9 +639,14 @@ export function QueueDesk() {
                       {activeTicket.status === TicketStatus.CALLED ? 'Token Summoned to Desk' : 'Service in Progress'}
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-slate-800 font-mono text-[11px] text-slate-300 border border-slate-700">
-                    Priority: {activeTicket.priority}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      Issued: {activeTicket.issuedAt ? new Date(activeTicket.issuedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-800 font-mono text-[11px] text-slate-300 border border-slate-700">
+                      Priority: {activeTicket.priority}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Dominant Token Number Display */}
@@ -883,7 +892,9 @@ export function QueueDesk() {
                 </select>
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Desk operates the queue of the selected department service.
+                {selectedService
+                  ? `Desk operates the ${selectedService.name} queue.`
+                  : 'Desk operates the queue of the selected department service.'}
               </p>
             </CardContent>
           </Card>

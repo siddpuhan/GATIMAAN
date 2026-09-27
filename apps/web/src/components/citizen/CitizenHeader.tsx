@@ -208,4 +208,3 @@ function LiveDot({ onDark = false }: { onDark?: boolean }) {
     />
   );
 }
-

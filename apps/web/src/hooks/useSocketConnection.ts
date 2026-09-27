@@ -92,4 +92,3 @@ export function useOnSocketReconnect(onReconnect: () => void): void {
     };
   }, [onReconnect, hasDisconnectedRef]);
 }
-
