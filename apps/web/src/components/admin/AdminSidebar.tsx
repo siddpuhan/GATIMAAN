@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useUser } from '@clerk/clerk-react';
 import { UserRole } from '@gatimaan/shared';
@@ -46,7 +46,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'SYSTEM',
     items: [
-      { name: 'Notifications', path: '/admin/notifications', icon: '🔔' },
       { name: 'Settings', path: '/admin/settings', icon: '⚙️' },
     ],
   },
@@ -63,12 +62,15 @@ const OPERATOR_NAV_GROUPS: NavGroup[] = [
 
 export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
   const { user } = useUser();
-  const rawRole = (user?.publicMetadata as { role?: string })?.role;
-  const isOperator = rawRole?.toUpperCase() === UserRole.OPERATOR;
 
-  const navGroups = isOperator ? OPERATOR_NAV_GROUPS : ADMIN_NAV_GROUPS;
-  const homePath = isOperator ? '/admin/queue' : '/admin';
-  const subtitle = isOperator ? 'Operations Console' : 'Admin Command';
+  const rawRole = (user?.publicMetadata as { role?: string })?.role;
+  const isAdmin = rawRole?.toUpperCase() === UserRole.ADMIN;
+
+  const navGroups = useMemo(() => {
+    return isAdmin ? ADMIN_NAV_GROUPS : OPERATOR_NAV_GROUPS;
+  }, [isAdmin]);
+
+  const homePath = isAdmin ? '/admin' : '/admin/queue';
 
   return (
     <>
@@ -83,7 +85,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-auto ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:sticky lg:top-[57px] lg:h-[calc(100vh-57px)] lg:shrink-0 lg:z-20 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -98,7 +100,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
                 GATIMAAN
               </span>
               <span className="text-[10px] text-slate-400 font-medium tracking-wider uppercase block">
-                {subtitle}
+                {isAdmin ? 'Admin Command' : 'Operator Console'}
               </span>
             </div>
           </Link>

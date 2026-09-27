@@ -1,7 +1,7 @@
 import React from 'react';
 import { useUser, SignedIn, SignedOut, RedirectToSignIn } from '@clerk/clerk-react';
 import { UserRole } from '@gatimaan/shared';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card.js';
 
 interface ProtectedRouteProps {
@@ -26,14 +26,21 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
       <SignedIn>
         {(() => {
           const rawRole = (user?.publicMetadata as { role?: string })?.role;
+          const normalized = rawRole?.toUpperCase();
           const userRole =
-            rawRole?.toUpperCase() === UserRole.ADMIN
+            normalized === UserRole.ADMIN
               ? UserRole.ADMIN
-              : rawRole?.toUpperCase() === UserRole.OPERATOR
-              ? UserRole.OPERATOR
-              : UserRole.CUSTOMER;
+              : normalized === UserRole.OPERATOR
+                ? UserRole.OPERATOR
+                : UserRole.CUSTOMER;
 
           if (allowedRoles && !allowedRoles.includes(userRole)) {
+            // OPERATOR attempting to reach an ADMIN-only area gets redirected to their operational queue desk
+            if (userRole === UserRole.OPERATOR) {
+              return <Navigate to="/admin/queue" replace />;
+            }
+
+            // CUSTOMER attempting to reach staff portal gets restricted view with exit link
             return (
               <div className="max-w-md mx-auto mt-12">
                 <Card>

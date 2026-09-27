@@ -3,9 +3,11 @@ import { useParams, useLocation, Link } from 'react-router-dom';
 import { TicketDTO, QueuePositionDTO, TicketUpdatedPayload } from '@gatimaan/shared';
 import { TicketLiveCard } from '../components/customer/TicketLiveCard.js';
 import { CancelTicketModal } from '../components/customer/CancelTicketModal.js';
+import { YourTurnAlert } from '../components/customer/YourTurnAlert.js';
 import { LoadingState, ErrorState, AlertBanner } from '../components/ui/FeedbackStates.js';
 import { Badge } from '../components/ui/Badge.js';
 import { useTicketSubscription } from '../hooks/useRealtime.js';
+import { useSocketConnection, useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import {
   setActiveTicketId,
   clearActiveTicketId,
@@ -75,9 +77,19 @@ export function TicketTrackingPage() {
   }, [ticketId, fetchTicketData]);
 
   // 2. Realtime Ticket Subscription via Socket.IO
+  // Ensure subscription strictly uses the resolved database UUID (never raw token string like A001)
+  const isUuidParam = ticketId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticketId);
+  const resolvedTicketId = ticket?.id || (isUuidParam ? ticketId : null);
+
   const handleRealtimeUpdate = useCallback(
     (payload: TicketUpdatedPayload) => {
-      if (payload.ticket && payload.ticket.id === ticketId) {
+      if (
+        payload.ticket &&
+        (payload.ticket.id === resolvedTicketId ||
+          payload.ticket.id === ticket?.id ||
+          payload.ticket.id === ticketId ||
+          (ticketId && payload.ticket.ticketNumber.toUpperCase() === ticketId.toUpperCase()))
+      ) {
         setTicket(payload.ticket);
 
         if (isActiveStatus(payload.ticket.status)) {
@@ -92,38 +104,53 @@ export function TicketTrackingPage() {
           setPositionData((prev) =>
             prev
               ? {
-                  ...prev,
-                  status: payload.ticket.status,
-                  position: 0,
-                  aheadCount: 0,
-                  estimatedWaitSeconds: null,
-                }
+                ...prev,
+                status: payload.ticket.status,
+                position: 0,
+                aheadCount: 0,
+                estimatedWaitSeconds: null,
+              }
               : null
           );
         } else if (ticketId) {
+          // Re-fetch position only when still waiting and queue state advances
           fetch(`${API_BASE}/api/tickets/${ticketId}/position`)
             .then((r) => (r.ok ? r.json() : null))
             .then((pos) => {
               if (pos) setPositionData(pos);
             })
-            .catch(() => {});
+            .catch(() => {
+              // Ignore background fetch error
+            });
         }
       }
     },
-    [ticketId]
+    [resolvedTicketId, ticket?.id, ticketId]
   );
 
-  useTicketSubscription(ticketId, handleRealtimeUpdate);
+  useTicketSubscription(resolvedTicketId, handleRealtimeUpdate);
 
-  // 3. Cancel Ticket Handler
+  // 3. Socket Connection State & Reconnect Recovery (Phase 14)
+  const { liveState, connected } = useSocketConnection();
+
+  const handleSocketReconnect = useCallback(() => {
+    if (ticketId) {
+      void fetchTicketData(ticketId);
+    }
+  }, [ticketId, fetchTicketData]);
+
+  useOnSocketReconnect(handleSocketReconnect);
+
+  // 4. Cancel Ticket Handler
   const handleConfirmCancel = async () => {
-    if (!ticketId) return;
+    const targetId = ticket?.id || ticketId;
+    if (!targetId) return;
 
     try {
       setIsCancelling(true);
       setCancelError(null);
 
-      const res = await fetch(`${API_BASE}/api/tickets/${ticketId}/cancel`, {
+      const res = await fetch(`${API_BASE}/api/tickets/${targetId}/cancel`, {
         method: 'POST',
       });
 
@@ -162,18 +189,27 @@ export function TicketTrackingPage() {
       {/* Top Breadcrumb & Live Socket Status */}
       <div className="flex items-center justify-between text-xs text-slate-500">
         <Link
-          to="/"
+          to="/services"
           className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 transition"
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          <span>All Services</span>
+          <span>Services Catalogue</span>
         </Link>
 
-        <Badge variant="success" size="sm" dot pulse>
-          Live Realtime Pass
-        </Badge>
+        <div className="flex items-center gap-2">
+          {connected ? (
+            <Badge variant="success" size="sm" dot pulse>
+              Live Realtime Pass
+            </Badge>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              <span>{liveState === 'reconnecting' ? 'Reconnecting…' : 'Live updates paused'}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Cancellation Error Alert */}
@@ -211,6 +247,9 @@ export function TicketTrackingPage() {
         onConfirm={handleConfirmCancel}
         onClose={() => setShowCancelModal(false)}
       />
+
+      {/* Enhanced High-Priority Turn Alert Modal */}
+      <YourTurnAlert ticket={ticket} />
     </div>
   );
 }

@@ -181,7 +181,7 @@ export const IssueTicketSchema = z.object({
   priority: z.number().int().min(1, 'Priority must be at least 1').default(1),
 });
 
-export type IssueTicketInput = z.infer<typeof IssueTicketSchema>;
+export type IssueTicketInput = z.input<typeof IssueTicketSchema>;
 
 export const CallNextTicketSchema = z.object({
   counterId: z.string().uuid('Valid counter ID is required'),
@@ -249,6 +249,7 @@ export const REALTIME_EVENTS = {
   FOOTFALL_UPDATED: 'footfall.updated',
   PREDICTION_UPDATED: 'prediction.updated',
   SERVICE_UPDATED: 'service.updated',
+  NOTIFICATION_CREATED: 'notification.created',
 } as const;
 
 export type RealtimeEventName = (typeof REALTIME_EVENTS)[keyof typeof REALTIME_EVENTS];
@@ -264,6 +265,8 @@ export const REALTIME_TOPICS = {
   PREDICTION_UNSUBSCRIBE: 'prediction:unsubscribe',
   SERVICES_SUBSCRIBE: 'services:subscribe',
   SERVICES_UNSUBSCRIBE: 'services:unsubscribe',
+  USER_SUBSCRIBE: 'user:subscribe',
+  USER_UNSUBSCRIBE: 'user:unsubscribe',
 } as const;
 
 export type RealtimeTopic = (typeof REALTIME_TOPICS)[keyof typeof REALTIME_TOPICS];
@@ -319,23 +322,167 @@ export interface SubscriptionAck {
   message?: string;
 }
 
+// ---------------------------------------------------------------------------
+// IoT & Footfall Schemas & DTO Types (Phase 11)
+// ---------------------------------------------------------------------------
+
+export const IngestFootfallSchema = z.object({
+  clientEventId: z.string().min(1, 'Client event ID is required').max(100).trim(),
+  eventType: z.nativeEnum(FootfallEventType),
+  occurredAt: z.string().datetime().optional(),
+  metadata: z.record(z.string(), z.unknown()).optional().nullable(),
+});
+
+export type IngestFootfallInput = z.infer<typeof IngestFootfallSchema>;
+
+export const BatchIngestFootfallSchema = z.object({
+  events: z.array(IngestFootfallSchema).min(1, 'At least one event is required').max(500),
+});
+
+export type BatchIngestFootfallInput = z.infer<typeof BatchIngestFootfallSchema>;
+
+export const GetFootfallQuerySchema = z.object({
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)').optional(),
+});
+
+export type GetFootfallQueryInput = z.infer<typeof GetFootfallQuerySchema>;
+
+export interface DeviceDTO {
+  id: string;
+  deviceId: string;
+  deviceType: DeviceType;
+  name: string;
+  location: string | null;
+  isActive: boolean;
+  lastSeenAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface FootfallEventDTO {
+  id: string;
+  deviceId: string;
+  clientEventId: string;
+  eventType: FootfallEventType;
+  occurredAt: Date | string;
+  metadata: Record<string, unknown> | null;
+  createdAt: Date | string;
+}
+
+export interface FootfallSnapshotDTO {
+  id: string;
+  timestamp: Date | string;
+  hourOfDay: number;
+  dayOfWeek: number;
+  countIn: number;
+  countOut: number;
+  netOccupancy: number;
+  createdAt: Date | string;
+}
+
 export interface FootfallSummaryDTO {
   currentOccupancy: number;
   todayCountIn: number;
   todayCountOut: number;
   peakOccupancyToday: number;
-  lastEventAt: string;
+  lastEventAt: Date | string | null;
+}
+
+export interface IngestFootfallResponseDTO {
+  success: boolean;
+  eventId: string;
+  clientEventId: string;
+  eventType: FootfallEventType;
+  currentOccupancy: number;
+  isDuplicate: boolean;
+  processedAt: string;
+}
+export interface BatchIngestFootfallResponseDTO {
+  success: boolean;
+  totalReceived: number;
+  inserted: number;
+  duplicates: number;
+  currentOccupancy: number;
+}
+
+// ---------------------------------------------------------------------------
+// Prediction Schemas & DTO Types (Phase 12)
+// ---------------------------------------------------------------------------
+
+export const GetPredictionQuerySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)').optional(),
+  serviceId: z.string().uuid('Invalid service UUID').optional(),
+});
+
+export type GetPredictionQueryInput = z.infer<typeof GetPredictionQuerySchema>;
+
+export interface PredictionSnapshotDTO {
+  id: string;
+  serviceId: string | null;
+  timestamp: Date | string;
+  predictedWaitSeconds: number;
+  predictedFootfall: number;
+  demandLevel: DemandLevel;
+  recommendation: string | null;
+  createdAt: Date | string;
+  service?: ServiceDTO | null;
 }
 
 export interface PredictionSummaryDTO {
   serviceId: string;
   serviceName: string;
+  serviceCode: string;
+  waitingCount: number;
+  activeCountersCount: number;
+  forecastedFootfallNextHour: number;
   predictedWaitSeconds: number;
-  predictedFootfall: number;
-  waitingCount?: number;
-  forecastedFootfallNextHour?: number;
   demandLevel: DemandLevel;
-  recommendation?: string;
+  recommendation: string;
+  timestamp: string;
 }
 
+export interface RecalculatePredictionResponseDTO {
+  success: boolean;
+  totalServicesProcessed: number;
+  predictions: PredictionSummaryDTO[];
+  generatedAt: string;
+}
 
+// ---------------------------------------------------------------------------
+// Notification Schemas & DTO Types (Phase 13)
+// ---------------------------------------------------------------------------
+
+export interface UserSubscriptionInput {
+  userId: string;
+}
+
+export interface NotificationDTO {
+  id: string;
+  ticketId: string | null;
+  userId: string | null;
+  channel: NotificationChannel;
+  recipient: string;
+  message: string;
+  status: NotificationStatus;
+  read: boolean;
+  sentAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  ticket?: TicketDTO | null;
+}
+
+export interface NotificationCreatedPayload {
+  notification: NotificationDTO;
+}
+
+export const GetNotificationsQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(100).optional().default(50),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => val === 'true'),
+});
+
+export type GetNotificationsQueryInput = z.infer<typeof GetNotificationsQuerySchema>;

@@ -6,6 +6,7 @@ import {
   FootfallUpdatedPayload,
   PredictionUpdatedPayload,
   ServiceUpdatedPayload,
+  NotificationCreatedPayload,
 } from '@gatimaan/shared';
 
 export interface AppEventMap {
@@ -14,6 +15,7 @@ export interface AppEventMap {
   [REALTIME_EVENTS.FOOTFALL_UPDATED]: FootfallUpdatedPayload;
   [REALTIME_EVENTS.PREDICTION_UPDATED]: PredictionUpdatedPayload;
   [REALTIME_EVENTS.SERVICE_UPDATED]: ServiceUpdatedPayload;
+  [REALTIME_EVENTS.NOTIFICATION_CREATED]: NotificationCreatedPayload;
 }
 
 export class AppEventBus extends EventEmitter {

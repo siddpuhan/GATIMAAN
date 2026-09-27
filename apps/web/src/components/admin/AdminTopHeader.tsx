@@ -1,7 +1,8 @@
 import React from 'react';
 import { useUser, UserButton } from '@clerk/clerk-react';
+import { useSocketConnection } from '../../hooks/useSocketConnection.js';
 import { Badge } from '../ui/Badge.js';
-import { useSocketStatus } from '../../hooks/useRealtime.js';
+import { NotificationCenter } from '../citizen/NotificationCenter.js';
 
 interface AdminTopHeaderProps {
   title: string;
@@ -15,10 +16,11 @@ export function AdminTopHeader({
   onToggleMobileSidebar,
 }: AdminTopHeaderProps) {
   const { user } = useUser();
-  const isSocketConnected = useSocketStatus();
+  const { liveState, connected } = useSocketConnection();
 
   const operatorName = user?.fullName || user?.firstName || 'Admin Operator';
   const operatorEmail = user?.primaryEmailAddress?.emailAddress || '';
+  const roleDisplay = ((user?.publicMetadata as { role?: string })?.role || 'ADMIN').toUpperCase();
 
   return (
     <header className="bg-white border-b border-slate-200 py-3 px-4 sm:px-6 sticky top-0 z-30 shadow-2xs">
@@ -60,22 +62,18 @@ export function AdminTopHeader({
           <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
             <span
               className={`w-2 h-2 rounded-full ${
-                isSocketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                connected
+                  ? 'bg-emerald-500 animate-pulse'
+                  : liveState === 'reconnecting'
+                  ? 'bg-amber-500 animate-pulse'
+                  : 'bg-slate-400'
               }`}
             />
-            <span>{isSocketConnected ? 'System Online' : 'Reconnecting'}</span>
+            <span>{connected ? 'System Online' : liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}</span>
           </div>
 
-          {/* Quick Notification Bell (Placeholder) */}
-          <button
-            type="button"
-            className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition relative"
-            title="System Notifications"
-            aria-label="Notifications"
-          >
-            <span className="text-sm">🔔</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 absolute top-1 right-1" />
-          </button>
+          {/* Quick Notification Bell */}
+          <NotificationCenter />
 
           <div className="h-5 w-px bg-slate-200 hidden sm:block" />
 
@@ -90,7 +88,7 @@ export function AdminTopHeader({
                   {operatorEmail}
                 </span>
                 <Badge variant="navy" size="sm" className="text-[9px] px-1 py-0 uppercase">
-                  {((user?.publicMetadata as { role?: string })?.role || 'ADMIN').toUpperCase()}
+                  {roleDisplay}
                 </Badge>
               </div>
             </div>

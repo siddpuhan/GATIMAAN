@@ -73,11 +73,66 @@ This document tracks the progress and verification status across all phases of t
   - [x] Mobile-responsive layout, accessibility focus states, and zero polling via Socket.IO realtime subscriptions
   - [x] Automated unit and integration test suite passing across API and Web packages
 
-- [ ] **Phase 9: Waiting Time Prediction Engine (Pure TS Statistical)**
-- [ ] **Phase 10: Hardware Gate Controller / ESP32 Integration (Firmware & API Gateways)**
-- [ ] **Phase 11: Notification Service (SMS/WhatsApp/Push Alerts)**
-- [ ] **Phase 12: Operator / Counter Dashboard (Calling, Serving, Transferring)**
-- [ ] **Phase 13: Admin Dashboard & Analytics / Heatmaps**
-- [ ] **Phase 14: Simulator & Load Testing Tools**
-- [ ] **Phase 15: Security Hardening & Performance Optimization**
-- [ ] **Phase 16: Deployment, Monitoring & Production Readiness**
+- [x] **Phase 9: Admin Queue Desk & Counter Calling Interface**
+  - [x] Protected Admin operator portal with Clerk RBAC
+  - [x] Desk selection, active session management, and counter state tracking
+  - [x] Call-next ticket dequeue (`SELECT FOR UPDATE SKIP LOCKED`)
+  - [x] Full desk calling lifecycle: `CALLED` -> `SERVING` -> `COMPLETED` / `NO_SHOW`
+  - [x] Zero-layout shift floating notifications and real-time counter updates
+- [x] **Phase 10: Dynamic Wait-Time (ETA) Engine**
+  - [x] Pure deterministic statistical calculation (`EtaService`)
+  - [x] Dynamic FIFO queue position and effective duration calculation
+  - [x] Rolling average service duration from completed tickets
+  - [x] Canonical demand level classification (`LOW`, `MEDIUM`, `HIGH`, `SURGE`)
+  - [x] Integrated in ticket lifecycle and realtime queue broadcasts
+- [x] **Phase 11: IoT Simulator + Footfall Ingestion**
+  - [x] Hardware device authentication middleware (`requireDeviceAuth`) via SHA-256 `keyHash`
+  - [x] Idempotent single and batch footfall event ingestion (`POST /api/iot/footfall`, `POST /api/iot/footfall/batch`)
+  - [x] Real-time net occupancy tracking ($\ge 0$) and Socket.IO `footfall.updated` broadcasts
+  - [x] Hourly `FootfallSnapshot` generation and admin telemetry endpoints (`/api/footfall/current`, `/api/footfall/snapshots`)
+  - [x] Multi-mode CLI Simulator (`npm run simulate:footfall` supporting live, burst, and offline-replay modes)
+- [x] **Phase 12: Pure TypeScript Statistical Prediction Engine**
+  - [x] Next-hour footfall arrival forecasting (`predictNextHourFootfall`) using weighted historical recency / EMA
+  - [x] Forward-looking queue wait-time estimation (`estimateProjectedWaitSeconds`)
+  - [x] Deterministic operational staffing recommendations (`generateRecommendation`)
+  - [x] Persistent `PredictionSnapshot` records and on-demand recalculation (`recalculateAllPredictions`)
+  - [x] Admin endpoints: `GET /api/prediction/current`, `GET /api/prediction/snapshots`, `POST /api/prediction/recalculate`
+  - [x] Realtime `prediction.updated` broadcasting to Socket.IO `'prediction'` room
+- [x] **Phase 13: In-App Notifications & Enhanced 'YOUR TURN' Experience**
+  - [x] Database persistence in `notifications` table
+  - [x] SMS abstraction (`SmsProvider`, `ConsoleSmsProvider`) without Twilio dependency
+  - [x] Event-driven lifecycle triggers (`ticket.called`, `ticket.completed`, approaching-turn threshold with deduplication)
+  - [x] Authenticated citizen routes (`GET /api/notifications`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`)
+  - [x] Socket.IO realtime user room delivery (`user:{userId}`) and `notification.created` event
+  - [x] Customer UI Notification Center with unread badge in header
+  - [x] Enhanced "YOUR TURN" alert with modal popup, Web Audio chime, Vibration API, and sessionStorage deduplication
+  - [x] Comprehensive automated unit & integration test suite passing
+
+- [x] **Phase 14: Real-time Polish, Reconnect Handling & Edge States**
+  - [x] Reconnection recovery hook (`useOnSocketReconnect`) with targeted REST refreshes
+  - [x] Automatic room subscription restoration upon Socket.IO reconnection
+  - [x] Citizen ticket tracking resilience across network disconnect/reconnect and terminal state updates
+  - [x] Truthful connection state indicators across Citizen and Admin interfaces (`Live` / `Reconnecting…` / `Offline`)
+  - [x] Truthful IoT hardware gate device telemetry (online / last-seen elapsed time / standby)
+  - [x] Resilient Queue Desk state synchronization and operational desk actions
+  - [x] Clean layout separation between `CitizenLayout` (Public/Citizen) and `AdminShellPage` (Admin/Operator) eliminating duplicated headers
+  - [x] Automated reconnection integration tests passing cleanly
+
+  - [x] Zero external ML/LLM/Python dependencies (100% pure TypeScript)
+
+## Citizen Portal UI/UX Rebuild (Phases U1–U5)
+
+- [x] **Phase U1: Citizen Design System + Information Architecture**
+  - [x] Citizen IA updated: Home / Services / Dashboard primary nav; no separate Track Token destination
+  - [x] `/ticket/:id` established as the single live-ticket destination (Phase U4 will rebuild the experience)
+  - [x] Legacy `/track` deep links redirect to `/dashboard` (backend lookup APIs untouched)
+  - [x] Reusable `CitizenHeader` / `CitizenFooter` extracted; Admin Portal entry remains ADMIN-only
+  - [x] Tailwind v4 `@theme` design tokens (color, typography, spacing, radius, motion)
+  - [x] Citizen primitives: `PageContainer`, `SectionHeader`, `StatusBadge`, `ServiceAvailabilityBadge`, `LiveIndicator`, `QueueMetric`, `InfoRow`
+  - [x] Read-only `useSocketConnection` hook + realtime state strategy (Live/Updating/Reconnecting/Unavailable)
+  - [x] Accessibility baseline: reduced-motion support, semantic landmarks, labeled statuses, focus states
+  - [x] Design-system documentation (`docs/citizen-ui-design-system.md`)
+- [ ] **Phase U2: Home Page Redesign**
+- [ ] **Phase U3: Services Page Redesign**
+- [ ] **Phase U4: Live Ticket / Queue Experience Redesign**
+- [ ] **Phase U5: Dashboard Redesign + Final Polish**

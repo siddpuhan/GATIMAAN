@@ -59,6 +59,22 @@ This document defines the HTTP REST and WebSocket API specifications for the GAT
 - **Description**: Retrieves single service details by ID.
 - **Response**: `200 OK` — `ServiceDTO` | `404 Not Found`
 
+### `GET /api/services/:id/queue`
+- **Auth**: Public / Optional `requireAuth`
+- **Description**: Retrieves live queue state, waiting count, active counters count, effective duration, and estimated wait time for a service.
+- **Response**: `200 OK` — `ServiceEtaResult`
+```json
+{
+  "serviceId": "uuid",
+  "waitingCount": 2,
+  "activeCountersCount": 1,
+  "effectiveDurationSeconds": 900,
+  "estimatedWaitSeconds": 1800,
+  "demandLevel": "HIGH"
+}
+```
+- **Errors**: `404 Not Found` (Service not found)
+
 ### `POST /api/services`
 - **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
 - **Request Body**:
@@ -168,7 +184,7 @@ All counter management endpoints require `ADMIN` role.
 ## 4. Queue & Ticket Engine Endpoints (Phase 6)
 
 ### `POST /api/tickets/issue`
-- **Auth**: Public / Optional `requireAuth`
+- **Auth**: Authenticated (`requireAuth`)
 - **Description**: Issues a sequential, race-free token for the specified active service.
 - **Request Body**:
 ```json
@@ -178,7 +194,7 @@ All counter management endpoints require `ADMIN` role.
 }
 ```
 - **Response**: `201 Created` — `TicketDTO`
-- **Errors**: `400 Bad Request` (Inactive service or invalid payload), `404 Not Found` (Nonexistent service)
+- **Errors**: `401 Unauthorized` (Authentication required), `400 Bad Request` (Inactive service or invalid payload), `404 Not Found` (Nonexistent service)
 
 ### `GET /api/tickets/:id`
 - **Auth**: Public / Optional `requireAuth`
@@ -252,7 +268,152 @@ All counter management endpoints require `ADMIN` role.
 
 ---
 
-## 5. Realtime & Socket.IO Subscriptions (Phase 7)
+## 5. IoT Footfall Ingestion Endpoints (Phase 11)
+
+All IoT hardware ingestion endpoints require device authentication via headers:
+- `x-device-id`: Unique alphanumeric device identifier (e.g., `GATE-01`)
+- `x-device-key`: Secret API key provisioned for the device
+
+### `POST /api/iot/footfall`
+- **Auth**: `requireDeviceAuth` (`x-device-id`, `x-device-key`)
+- **Description**: Ingests a single footfall event from an authorized gate controller or kiosk. Idempotent: duplicate `(deviceId, clientEventId)` submissions return `200 OK` with `isDuplicate: true` and avoid duplicate state mutations or broadcasts.
+- **Request Body**:
+```json
+{
+  "clientEventId": "evt-1727230000000-abcd",
+  "eventType": "IN", // "IN" | "OUT" | "SCAN"
+  "occurredAt": "2026-09-25T10:00:00.000Z", // optional, defaults to server now
+  "metadata": { "sensor": "optical_beam_a" } // optional JSON
+}
+```
+- **Response**: `201 Created` (or `200 OK` for duplicate)
+```json
+{
+  "success": true,
+  "eventId": "uuid",
+  "clientEventId": "evt-1727230000000-abcd",
+  "eventType": "IN",
+  "currentOccupancy": 42,
+  "isDuplicate": false,
+  "processedAt": "2026-09-25T10:00:00.100Z"
+}
+```
+- **Errors**: `401 Unauthorized` (Missing or invalid device credentials), `403 Forbidden` (Deactivated device), `400 Bad Request` (Validation error)
+
+### `POST /api/iot/footfall/batch`
+- **Auth**: `requireDeviceAuth` (`x-device-id`, `x-device-key`)
+- **Description**: Ingests a batch of offline-buffered footfall events from a reconnected IoT gate. Deduplicates existing records.
+- **Request Body**:
+```json
+{
+  "events": [
+    {
+      "clientEventId": "evt-1",
+      "eventType": "IN",
+      "occurredAt": "2026-09-25T09:50:00.000Z"
+    },
+    {
+      "clientEventId": "evt-2",
+      "eventType": "OUT",
+      "occurredAt": "2026-09-25T09:52:00.000Z"
+    }
+  ]
+}
+```
+- **Response**: `200 OK`
+```json
+{
+  "success": true,
+  "totalReceived": 2,
+  "inserted": 2,
+  "duplicates": 0,
+  "currentOccupancy": 41
+}
+```
+
+---
+
+## 6. Footfall Telemetry & Analytics Endpoints (Phase 11)
+
+All telemetry endpoints require `ADMIN` role.
+
+### `GET /api/footfall/current`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Returns live occupancy and today's footfall summary metrics.
+- **Response**: `200 OK`
+```json
+{
+  "currentOccupancy": 41,
+  "todayCountIn": 128,
+  "todayCountOut": 87,
+  "peakOccupancyToday": 65,
+  "lastEventAt": "2026-09-25T09:52:00.000Z"
+}
+```
+
+### `GET /api/footfall/snapshots`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Retrieves historical hourly footfall snapshots for analytics.
+- **Query Params**: `date` (optional, `YYYY-MM-DD`)
+- **Response**: `200 OK` — Array of `FootfallSnapshotDTO`
+
+### `POST /api/footfall/snapshots/generate`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Manually triggers creation/update of an hourly footfall snapshot.
+- **Request Body**: `{ "date": "2026-09-25T10:00:00.000Z" }` (optional)
+- **Response**: `201 Created` — `FootfallSnapshotDTO`
+
+---
+
+## 7. Prediction Engine Endpoints (Phase 12)
+
+All prediction endpoints require `ADMIN` role.
+
+### `GET /api/prediction/current`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Returns live queue wait time predictions, forecasted next-hour footfall, demand congestion tiers, and operational recommendations for all active services.
+- **Response**: `200 OK` — Array of `PredictionSummaryDTO`
+```json
+[
+  {
+    "serviceId": "3c1d2334-08df-4493-9793-9017ddc095f9",
+    "serviceName": "Aadhaar Enrollment / Update Assistance",
+    "serviceCode": "AAD",
+    "waitingCount": 4,
+    "activeCountersCount": 2,
+    "forecastedFootfallNextHour": 18,
+    "predictedWaitSeconds": 480,
+    "demandLevel": "LOW",
+    "recommendation": "Normal operating capacity. Service queue is flowing smoothly.",
+    "timestamp": "2026-09-25T10:00:00.000Z"
+  }
+]
+```
+
+### `GET /api/prediction/snapshots`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Retrieves historical prediction snapshots for analytics and auditing.
+- **Query Params**:
+  - `date` (optional, `YYYY-MM-DD`)
+  - `serviceId` (optional, UUID)
+- **Response**: `200 OK` — Array of `PredictionSnapshotDTO`
+
+### `POST /api/prediction/recalculate`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Triggers an on-demand recalculation of predictions across all active services, persists new `PredictionSnapshot` records, and broadcasts `prediction.updated` events over Socket.IO.
+- **Response**: `200 OK` — `RecalculatePredictionResponseDTO`
+```json
+{
+  "success": true,
+  "totalServicesProcessed": 10,
+  "predictions": [ ... ],
+  "generatedAt": "2026-09-25T10:00:00.000Z"
+}
+```
+
+---
+
+## 8. Realtime & Socket.IO Subscriptions (Phase 7, Phase 11 & Phase 12)
 
 Socket.IO server operates on the unified HTTP server (`ws://` / `http://` transport with polling fallback).
 
@@ -348,5 +509,50 @@ Socket.IO server operates on the unified HTTP server (`ws://` / `http://` transp
   "timestamp": "2026-09-23T10:05:00.000Z"
 }
 ```
+
+#### 5. `notification.created`
+- **Target Room**: `user:<userId>` / `ticket:<ticketId>`
+- **Trigger**: New in-app notification generated (turn called, approaching threshold, ticket completed).
+- **Payload**:
+```json
+{
+  "notification": {
+    "id": "uuid",
+    "ticketId": "uuid",
+    "userId": "uuid",
+    "channel": "WEB_PUSH",
+    "recipient": "in-app",
+    "message": "Your token A014 is now being served. Please proceed to Counter 3.",
+    "status": "SENT",
+    "read": false,
+    "sentAt": "2026-09-23T10:05:00.000Z",
+    "createdAt": "2026-09-23T10:05:00.000Z",
+    "updatedAt": "2026-09-23T10:05:00.000Z"
+  }
+}
+```
+
+---
+
+## Notifications Module API (§13)
+
+### `GET /api/notifications`
+- **Auth**: `requireAuth`
+- **Description**: Returns notification feed for the current authenticated user in newest-first order.
+- **Query Params**:
+  - `limit` (integer, default `50`)
+  - `unreadOnly` (boolean, optional)
+- **Response**: `200 OK` — `NotificationDTO[]`
+
+### `PATCH /api/notifications/:id/read`
+- **Auth**: `requireAuth`
+- **Description**: Marks a specific notification as read.
+- **Response**: `200 OK` — `NotificationDTO`
+- **Errors**: `404 Not Found` (Notification does not exist or belong to user)
+
+### `POST /api/notifications/read-all`
+- **Auth**: `requireAuth`
+- **Description**: Marks all unread notifications for current authenticated user as read.
+- **Response**: `200 OK` — `{ "success": true, "count": number }`
 
 

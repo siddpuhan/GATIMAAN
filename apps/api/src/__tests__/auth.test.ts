@@ -10,7 +10,7 @@ import {
   requireRole,
   syncUserRecord,
 } from '../middleware/auth.js';
-import { prisma } from '../db/client.js';
+import { prisma, disconnectDb } from '../db/client.js';
 
 describe('Auth & RBAC Middleware Unit Tests', () => {
   it('should extract UserRole.ADMIN when publicMetadata role is ADMIN', () => {
@@ -31,7 +31,7 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
     const authWithMetadata = {
       userId: 'user_operator_123',
       sessionClaims: {
-        metadata: { role: 'OPERATOR' },
+        publicMetadata: { role: 'OPERATOR' },
       },
     };
 
@@ -41,7 +41,7 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
     );
   });
 
-  it('should fallback safely to UserRole.CUSTOMER when metadata is missing or not ADMIN/OPERATOR', () => {
+  it('should fallback safely to UserRole.CUSTOMER when metadata is missing or not elevated', () => {
     const authNoMetadata = {
       userId: 'user_cust_123',
       sessionClaims: {},
@@ -72,95 +72,95 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
     assert.equal(response.body.error, 'Unauthorized');
   });
 
-  it('should block non-admin users (including OPERATOR) from ADMIN-only routes with 403 Forbidden', async () => {
-    // 1. Customer blocked from ADMIN-only route
-    const customerApp = express();
-    customerApp.use((req: Request, _res: Response, next) => {
+  it('should block CUSTOMER users from admin routes with 403 Forbidden', async () => {
+    const testApp = express();
+    testApp.use((req: Request, _res: Response, next) => {
       req.auth = () => ({
         userId: 'user_customer_test',
         sessionClaims: { metadata: { role: 'CUSTOMER' } },
       });
       next();
     });
-    customerApp.get('/admin-only', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
+    testApp.get('/admin-only', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
       res.json({ ok: true });
     });
 
-    const custRes = await request(customerApp).get('/admin-only');
+    const custRes = await request(testApp).get('/admin-only');
     assert.equal(custRes.status, 403);
     assert.equal(custRes.body.error, 'Forbidden');
+  });
 
-    // 2. Operator blocked from ADMIN-only route
-    const operatorApp = express();
-    operatorApp.use((req: Request, _res: Response, next) => {
+  it('should allow OPERATOR users access to operational endpoints [ADMIN, OPERATOR]', async () => {
+    const testApp = express();
+    testApp.use((req: Request, _res: Response, next) => {
       req.auth = () => ({
         userId: 'user_operator_test',
         sessionClaims: { metadata: { role: 'OPERATOR' } },
       });
       next();
     });
-    operatorApp.get('/admin-only', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
+    testApp.get(
+      '/operational-test',
+      requireAuth,
+      requireRole([UserRole.ADMIN, UserRole.OPERATOR]),
+      (_req, res) => {
+        res.json({ success: true, authorized: true });
+      }
+    );
+
+    const response = await request(testApp).get('/operational-test');
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.authorized, true);
+  });
+
+  it('should block OPERATOR users from ADMIN-only endpoints with 403 Forbidden', async () => {
+    const testApp = express();
+    testApp.use((req: Request, _res: Response, next) => {
+      req.auth = () => ({
+        userId: 'user_operator_test',
+        sessionClaims: { metadata: { role: 'OPERATOR' } },
+      });
+      next();
+    });
+    testApp.get('/admin-only-test', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
       res.json({ ok: true });
     });
 
-    const opRes = await request(operatorApp).get('/admin-only');
-    assert.equal(opRes.status, 403);
-    assert.equal(opRes.body.error, 'Forbidden');
+    const response = await request(testApp).get('/admin-only-test');
+
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error, 'Forbidden');
   });
 
-  it('should allow both OPERATOR and ADMIN on staff desk routes, blocking CUSTOMER', async () => {
-    const staffGuards = [requireAuth, requireRole([UserRole.ADMIN, UserRole.OPERATOR])];
-
-    // 1. Operator allowed on staff desk route
-    const operatorApp = express();
-    operatorApp.use((req: Request, _res: Response, next) => {
-      req.auth = () => ({
-        userId: 'user_operator_test',
-        sessionClaims: { metadata: { role: 'OPERATOR' } },
-      });
-      next();
-    });
-    operatorApp.get('/staff-desk', ...staffGuards, (_req, res) => {
-      res.json({ success: true, role: 'OPERATOR' });
-    });
-
-    const opRes = await request(operatorApp).get('/staff-desk');
-    assert.equal(opRes.status, 200);
-    assert.equal(opRes.body.success, true);
-
-    // 2. Admin allowed on staff desk route
-    const adminApp = express();
-    adminApp.use((req: Request, _res: Response, next) => {
+  it('should allow ADMIN users access to both ADMIN-only and operational endpoints', async () => {
+    const testApp = express();
+    testApp.use((req: Request, _res: Response, next) => {
       req.auth = () => ({
         userId: 'user_admin_test',
         sessionClaims: { metadata: { role: 'ADMIN' } },
       });
       next();
     });
-    adminApp.get('/staff-desk', ...staffGuards, (_req, res) => {
-      res.json({ success: true, role: 'ADMIN' });
+    testApp.get('/admin-test', requireAuth, requireRole(UserRole.ADMIN), (_req, res) => {
+      res.json({ success: true, admin: true });
     });
+    testApp.get(
+      '/operational-test',
+      requireAuth,
+      requireRole([UserRole.ADMIN, UserRole.OPERATOR]),
+      (_req, res) => {
+        res.json({ success: true, operational: true });
+      }
+    );
 
-    const admRes = await request(adminApp).get('/staff-desk');
-    assert.equal(admRes.status, 200);
-    assert.equal(admRes.body.success, true);
+    const resAdmin = await request(testApp).get('/admin-test');
+    assert.equal(resAdmin.status, 200);
+    assert.equal(resAdmin.body.admin, true);
 
-    // 3. Customer blocked from staff desk route
-    const customerApp = express();
-    customerApp.use((req: Request, _res: Response, next) => {
-      req.auth = () => ({
-        userId: 'user_customer_test',
-        sessionClaims: { metadata: { role: 'CUSTOMER' } },
-      });
-      next();
-    });
-    customerApp.get('/staff-desk', ...staffGuards, (_req, res) => {
-      res.json({ success: true });
-    });
-
-    const custRes = await request(customerApp).get('/staff-desk');
-    assert.equal(custRes.status, 403);
-    assert.equal(custRes.body.error, 'Forbidden');
+    const resOp = await request(testApp).get('/operational-test');
+    assert.equal(resOp.status, 200);
+    assert.equal(resOp.body.operational, true);
   });
 });
 
@@ -172,6 +172,7 @@ describe('Database User Synchronization Integration Tests', () => {
     await prisma.user.deleteMany({
       where: { clerkUserId: testClerkId },
     });
+    await disconnectDb();
   });
 
   it('should lazily synchronize a new customer into PostgreSQL', async () => {

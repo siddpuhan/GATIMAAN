@@ -11,12 +11,17 @@ import { BadRequestError } from '../errors/appErrors.js';
 
 export const ticketsRouter = Router();
 
-// Guard for desk operations (ADMIN and OPERATOR)
-const staffDeskGuard = [requireAuth, requireRole([UserRole.ADMIN, UserRole.OPERATOR]), syncUserMiddleware];
+// Guard for operational desk operations (accessible by ADMIN and OPERATOR)
+const operationalDeskGuard = [
+  requireAuth,
+  requireRole([UserRole.ADMIN, UserRole.OPERATOR]),
+  syncUserMiddleware,
+];
 
-// POST /api/tickets/issue - Issue a new queue ticket (public / customer / kiosk)
+// POST /api/tickets/issue - Issue a new queue ticket (requires authenticated citizen/user)
 ticketsRouter.post(
   '/api/tickets/issue',
+  requireAuth,
   syncUserMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -61,7 +66,7 @@ ticketsRouter.get(
 // POST /api/tickets/call-next - Call next waiting ticket to counter
 ticketsRouter.post(
   '/api/tickets/call-next',
-  ...staffDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;
@@ -91,7 +96,7 @@ ticketsRouter.post(
 // POST /api/tickets/:id/serve - Start serving a called ticket
 ticketsRouter.post(
   '/api/tickets/:id/serve',
-  ...staffDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;
@@ -121,7 +126,7 @@ ticketsRouter.post(
 // POST /api/tickets/:id/complete - Complete service for ticket
 ticketsRouter.post(
   '/api/tickets/:id/complete',
-  ...staffDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;
@@ -151,7 +156,7 @@ ticketsRouter.post(
 // POST /api/tickets/:id/skip - Mark called ticket as no-show / skip
 ticketsRouter.post(
   '/api/tickets/:id/skip',
-  ...staffDeskGuard,
+  ...operationalDeskGuard,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const operatorUserId = req.user?.id;

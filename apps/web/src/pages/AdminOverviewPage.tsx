@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
 import {
@@ -7,57 +7,128 @@ import {
   FootfallSummaryDTO,
   PredictionSummaryDTO,
   DemandLevel,
-  ServiceUpdatedPayload,
   FootfallUpdatedPayload,
   PredictionUpdatedPayload,
+  ServiceUpdatedPayload,
 } from '@gatimaan/shared';
 import {
-  useServicesSubscription,
   useFootfallSubscription,
   usePredictionSubscription,
-  useSocketStatus,
+  useServicesSubscription,
 } from '../hooks/useRealtime.js';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card.js';
+import { useSocketConnection, useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { Button } from '../components/ui/Button.js';
-import { Badge } from '../components/ui/Badge.js';
-import { LoadingState, AlertBanner } from '../components/ui/FeedbackStates.js';
-import { formatWaitTime } from '../components/customer/WaitTimeDisplay.js';
+import { Badge, BadgeVariant } from '../components/ui/Badge.js';
+import { LoadingState } from '../components/ui/FeedbackStates.js';
+
+function getIotDeviceStatus(lastEventAt: string | Date | null | undefined): {
+  isOnline: boolean;
+  label: string;
+  dotColor: string;
+} {
+  if (!lastEventAt) {
+    return {
+      isOnline: false,
+      label: 'Standby · No IoT events recorded today',
+      dotColor: 'bg-slate-400',
+    };
+  }
+  const date = new Date(lastEventAt);
+  const now = new Date();
+  const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+
+  if (diffSec <= 120) {
+    const timeText = diffSec < 5 ? 'Just now' : `${diffSec}s ago`;
+    return {
+      isOnline: true,
+      label: `Device online · Last seen ${timeText}`,
+      dotColor: 'bg-[#18B981]',
+    };
+  } else if (diffSec < 3600) {
+    const mins = Math.floor(diffSec / 60);
+    return {
+      isOnline: false,
+      label: `Device offline · Last seen ${mins}m ago`,
+      dotColor: 'bg-amber-500',
+    };
+  } else {
+    const hours = Math.floor(diffSec / 3600);
+    return {
+      isOnline: false,
+      label: `Device offline · Last seen ${hours}h ago`,
+      dotColor: 'bg-slate-400',
+    };
+  }
+}
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
+function getDemandBadgeVariant(level?: DemandLevel): BadgeVariant {
+  switch (level) {
+    case DemandLevel.LOW:
+      return 'success';
+    case DemandLevel.MEDIUM:
+      return 'neutral';
+    case DemandLevel.HIGH:
+      return 'warning';
+    case DemandLevel.SURGE:
+      return 'destructive';
+    default:
+      return 'neutral';
+  }
+}
+
+function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || seconds < 0) return '—';
+  if (seconds < 60) return '< 1 min';
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const remainingMins = mins % 60;
+  return `${hrs}h ${remainingMins}m`;
+}
+
+function getCleanOperatorName(user?: { name: string | null; email: string } | null): string {
+  if (!user) return 'Operator active';
+  if (user.name && !user.name.startsWith('user_')) {
+    return user.name;
+  }
+  if (user.email) {
+    const emailPrefix = user.email.split('@')[0];
+    if (!emailPrefix.startsWith('user_')) {
+      return emailPrefix;
+    }
+  }
+  return 'Operator active';
+}
+
 export function AdminOverviewPage() {
   const { getToken } = useAuth();
-  const isSocketConnected = useSocketStatus();
 
-  // Core Data States
+  // State Containers
   const [services, setServices] = useState<ServiceDTO[]>([]);
   const [counters, setCounters] = useState<CounterWithSessionDTO[]>([]);
-  const [footfallSummary, setFootfallSummary] = useState<FootfallSummaryDTO | null>(null);
+  const [footfall, setFootfall] = useState<FootfallSummaryDTO | null>(null);
   const [predictions, setPredictions] = useState<PredictionSummaryDTO[]>([]);
 
-  // UI States
+  // Runtime states
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastSyncTime, setLastSyncTime] = useState<string>(
-    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  );
+  const { liveState, connected: isSocketConnected } = useSocketConnection();
 
-  // 1. Fetch Comprehensive Center Telemetry
+  // Primary Data Ingestion Fetcher
   const fetchOverviewData = useCallback(async () => {
     try {
-      setIsLoading(true);
-      setError(null);
       const token = await getToken();
-      const headers: Record<string, string> = {};
+      const authHeaders: Record<string, string> = {};
       if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+        authHeaders['Authorization'] = `Bearer ${token}`;
       }
 
-      const [servicesRes, countersRes, footfallRes, predictionRes] = await Promise.all([
-        fetch(`${API_BASE}/api/services`, { headers }),
-        fetch(`${API_BASE}/api/counters`, { headers }),
-        fetch(`${API_BASE}/api/footfall/current`, { headers }),
-        fetch(`${API_BASE}/api/prediction/current`, { headers }),
+      const [servicesRes, countersRes, footfallRes, predictionsRes] = await Promise.all([
+        fetch(`${API_BASE}/api/services`, { headers: authHeaders }),
+        fetch(`${API_BASE}/api/counters`, { headers: authHeaders }),
+        fetch(`${API_BASE}/api/footfall/current`, { headers: authHeaders }),
+        fetch(`${API_BASE}/api/prediction/current`, { headers: authHeaders }),
       ]);
 
       if (servicesRes.ok) {
@@ -72,19 +143,15 @@ export function AdminOverviewPage() {
 
       if (footfallRes.ok) {
         const footfallData: FootfallSummaryDTO = await footfallRes.json();
-        setFootfallSummary(footfallData);
+        setFootfall(footfallData);
       }
 
-      if (predictionRes.ok) {
-        const predictionData: PredictionSummaryDTO[] = await predictionRes.json();
-        setPredictions(predictionData);
+      if (predictionsRes.ok) {
+        const predictionsData: PredictionSummaryDTO[] = await predictionsRes.json();
+        setPredictions(predictionsData);
       }
-
-      setLastSyncTime(
-        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      );
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error fetching center metrics');
+    } catch {
+      // Keep silent fallback on polling failure to prevent jarring UI error alerts
     } finally {
       setIsLoading(false);
     }
@@ -94,33 +161,36 @@ export function AdminOverviewPage() {
     fetchOverviewData();
   }, [fetchOverviewData]);
 
-  // 2. Realtime Service Catalog Updates
-  const handleServiceUpdate = useCallback((payload: ServiceUpdatedPayload) => {
-    if (!payload?.service) return;
+  // Reconnection recovery (Phase 14)
+  const handleSocketReconnect = useCallback(() => {
+    void fetchOverviewData();
+  }, [fetchOverviewData]);
+
+  useOnSocketReconnect(handleSocketReconnect);
+
+  // Realtime Subscriptions
+  const handleServiceUpdated = useCallback((payload: ServiceUpdatedPayload) => {
     setServices((prev) => {
-      const updated = payload.service;
-      const exists = prev.some((s) => s.id === updated.id);
-      if (exists) {
-        return prev.map((s) => (s.id === updated.id ? updated : s));
+      const exists = prev.some((s) => s.id === payload.service.id);
+      if (payload.service.isActive) {
+        if (exists) {
+          return prev.map((s) => (s.id === payload.service.id ? payload.service : s));
+        }
+        return [...prev, payload.service];
       }
-      return [...prev, updated];
+      return prev.filter((s) => s.id !== payload.service.id);
     });
-    setLastSyncTime(
-      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    );
   }, []);
 
-  useServicesSubscription(handleServiceUpdate);
+  useServicesSubscription(handleServiceUpdated);
 
-  // 3. Realtime Footfall Updates
-  const handleFootfallUpdate = useCallback((payload: FootfallUpdatedPayload) => {
-    if (!payload) return;
-    setFootfallSummary((prev: FootfallSummaryDTO | null) => {
+  const handleFootfallUpdated = useCallback((payload: FootfallUpdatedPayload) => {
+    setFootfall((prev) => {
       if (!prev) {
         return {
           currentOccupancy: payload.currentOccupancy,
-          todayCountIn: 0,
-          todayCountOut: 0,
+          todayCountIn: payload.eventType === 'IN' ? 1 : 0,
+          todayCountOut: payload.eventType === 'OUT' ? 1 : 0,
           peakOccupancyToday: payload.currentOccupancy,
           lastEventAt: payload.timestamp,
         };
@@ -128,20 +198,17 @@ export function AdminOverviewPage() {
       return {
         ...prev,
         currentOccupancy: payload.currentOccupancy,
+        todayCountIn: payload.eventType === 'IN' ? prev.todayCountIn + 1 : prev.todayCountIn,
+        todayCountOut: payload.eventType === 'OUT' ? prev.todayCountOut + 1 : prev.todayCountOut,
         peakOccupancyToday: Math.max(prev.peakOccupancyToday, payload.currentOccupancy),
         lastEventAt: payload.timestamp,
       };
     });
-    setLastSyncTime(
-      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    );
   }, []);
 
-  useFootfallSubscription(handleFootfallUpdate);
+  useFootfallSubscription(handleFootfallUpdated);
 
-  // 4. Realtime Prediction Updates
-  const handlePredictionUpdate = useCallback((payload: PredictionUpdatedPayload) => {
-    if (!payload?.serviceId) return;
+  const handlePredictionUpdated = useCallback((payload: PredictionUpdatedPayload) => {
     setPredictions((prev) =>
       prev.map((p) =>
         p.serviceId === payload.serviceId
@@ -154,490 +221,405 @@ export function AdminOverviewPage() {
           : p
       )
     );
-    setLastSyncTime(
-      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    );
   }, []);
 
-  usePredictionSubscription(handlePredictionUpdate);
+  usePredictionSubscription(handlePredictionUpdated);
 
-  // Derived Telemetry Values
-  const activeCounters = counters.filter((c) => c.currentSession && c.currentSession.isActive);
-  const activeServices = services.filter((s) => s.isActive);
-  const totalWaiting = predictions.reduce((acc, p) => acc + (p.waitingCount || 0), 0);
-
-  // Aggregate Center Demand Level
-  const highestDemand = predictions.some((p) => p.demandLevel === DemandLevel.SURGE)
-    ? DemandLevel.SURGE
-    : predictions.some((p) => p.demandLevel === DemandLevel.HIGH)
-    ? DemandLevel.HIGH
-    : predictions.some((p) => p.demandLevel === DemandLevel.MEDIUM)
-    ? DemandLevel.MEDIUM
-    : DemandLevel.LOW;
-
-  const totalForecastedFootfall = predictions.reduce(
-    (acc, p) => acc + (p.forecastedFootfallNextHour || 0),
-    0
+  // Derived Top-Level Indicators
+  const activeCounters = useMemo(
+    () => counters.filter((c) => c.currentSession && c.currentSession.isActive),
+    [counters]
   );
+  const activeServices = useMemo(() => services.filter((s) => s.isActive), [services]);
+
+  const totalWaitingCount = useMemo(() => {
+    return predictions.reduce((acc, p) => acc + (p.waitingCount || 0), 0);
+  }, [predictions]);
+
+  const overallDemandLevel = useMemo(() => {
+    if (predictions.length === 0) return DemandLevel.LOW;
+    if (predictions.some((p) => p.demandLevel === DemandLevel.SURGE)) return DemandLevel.SURGE;
+    if (predictions.some((p) => p.demandLevel === DemandLevel.HIGH)) return DemandLevel.HIGH;
+    if (predictions.some((p) => p.demandLevel === DemandLevel.MEDIUM)) return DemandLevel.MEDIUM;
+    return DemandLevel.LOW;
+  }, [predictions]);
+
+  const totalForecastedNextHour = useMemo(() => {
+    return predictions.reduce((acc, p) => acc + (p.forecastedFootfallNextHour || 0), 0);
+  }, [predictions]);
+
+  const predictionMap = useMemo(() => {
+    const map = new Map<string, PredictionSummaryDTO>();
+    predictions.forEach((p) => map.set(p.serviceId, p));
+    return map;
+  }, [predictions]);
+
+  if (isLoading) {
+    return <LoadingState message="Loading centre overview..." />;
+  }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* 1. Official State of the Centre - Command Header Strip */}
-      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-7 shadow-sm border border-slate-800 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-slate-800 text-emerald-400 text-xs font-semibold border border-slate-700">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Center Command Overview · Live Telemetry</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Facilitation & Queue Command Center
-            </h2>
-            <p className="text-xs text-slate-300">
-              Bhopal Citizen Facilitation Center #01 · Government of Madhya Pradesh
-            </p>
+    <div className="space-y-6">
+      {/* 1. Page Section Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0B1220] tracking-tight">Centre Overview</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Live operational status across services, queues, and counters</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#0B1220]/15 text-xs text-slate-700 font-medium shadow-2xs">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isSocketConnected
+                  ? 'bg-[#18B981] animate-pulse'
+                  : liveState === 'reconnecting'
+                  ? 'bg-amber-500 animate-pulse'
+                  : 'bg-slate-400'
+              }`}
+            />
+            <span className="font-semibold text-[#0B1220]">
+              {isSocketConnected ? 'Live' : liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}
+            </span>
           </div>
+        </div>
+      </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={fetchOverviewData}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition inline-flex items-center gap-1.5"
-              title="Refresh telemetry"
-            >
-              <span>↻ Sync</span>
-              <span className="text-[10px] text-slate-400 font-mono">({lastSyncTime})</span>
-            </button>
+      {/* 2. KPI Section (5 Cards with Navy Anchor Card) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        {/* Active Desks */}
+        <div className="p-4 bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            Active Desks
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
+            {activeCounters.length} <span className="text-base font-normal text-slate-400">/ {counters.length}</span>
+          </div>
+          <p className="text-xs text-slate-500">
+            {activeCounters.length > 0
+              ? `${activeCounters.length} desk${activeCounters.length > 1 ? 's' : ''} serving citizens`
+              : 'All desks idle'}
+          </p>
+        </div>
 
-            <Link to="/admin/queue">
-              <Button
-                variant="primary"
-                size="md"
-                className="bg-white text-slate-900 hover:bg-slate-100 font-bold shadow-xs"
-              >
-                <span>Open Queue Desk Cockpit →</span>
-              </Button>
-            </Link>
+        {/* Active Services */}
+        <div className="p-4 bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            Active Services
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
+            {activeServices.length} <span className="text-base font-normal text-slate-400">/ {services.length}</span>
+          </div>
+          <p className="text-xs text-slate-500">
+            {activeServices.length} service{activeServices.length > 1 ? 's' : ''} available
+          </p>
+        </div>
+
+        {/* Waiting Citizens */}
+        <div className="p-4 bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            Waiting Citizens
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
+            {totalWaitingCount}
+          </div>
+          <p className="text-xs text-slate-500">In facilitation queue</p>
+        </div>
+
+        {/* Centre Occupancy */}
+        <div className="p-4 bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            Centre Occupancy
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
+            {footfall?.currentOccupancy ?? 0}
+          </div>
+          <p className="text-xs text-slate-500">
+            {footfall?.peakOccupancyToday
+              ? `Peak today: ${footfall.peakOccupancyToday}`
+              : 'Citizens inside centre'}
+          </p>
+        </div>
+
+        {/* Demand Level - Distinct Dark Navy Accent Card */}
+        <div className="p-4 bg-[#0B1220] text-white rounded-2xl border border-[#0B1220] shadow-sm space-y-1 col-span-2 sm:col-span-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            Centre Demand
+          </span>
+          <div className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
+            <span
+              className={`w-3 h-3 rounded-full ${
+                overallDemandLevel === DemandLevel.LOW
+                  ? 'bg-[#18B981]'
+                  : overallDemandLevel === DemandLevel.MEDIUM
+                  ? 'bg-blue-400'
+                  : overallDemandLevel === DemandLevel.HIGH
+                  ? 'bg-amber-400'
+                  : 'bg-rose-500 animate-pulse'
+              }`}
+            />
+            {overallDemandLevel}
+          </div>
+          <p className="text-xs text-slate-400">Live rush index</p>
+        </div>
+      </div>
+
+      {/* 3. Section 1: Service Queues + Forecast */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left (8 cols): Service Queues */}
+        <div className="lg:col-span-8">
+          <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
+            <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Service Queues</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Current waiting citizens and estimated wait time by service</p>
+              </div>
+              <Link to="/admin/queue">
+                <Button variant="ghost" size="sm" className="text-xs font-bold text-[#0B1220] hover:bg-slate-100">
+                  <span>Open Queue Desk →</span>
+                </Button>
+              </Link>
+            </div>
+            <div className="p-5">
+              {activeServices.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">No services currently active.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-[#0B1220]/10 rounded-xl overflow-hidden bg-white">
+                  {activeServices.map((service) => {
+                    const pred = predictionMap.get(service.id);
+                    const waiting = pred?.waitingCount ?? 0;
+                    const waitSecs = pred?.predictedWaitSeconds ?? null;
+                    const demand = pred?.demandLevel ?? DemandLevel.LOW;
+
+                    return (
+                      <div
+                        key={service.id}
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-slate-50/70 transition"
+                      >
+                        {/* Service Identity with Dark Navy Pill */}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-14 text-center py-1 rounded-md bg-[#0B1220] font-mono font-bold text-white text-xs shrink-0 tracking-wider shadow-2xs">
+                            {service.prefix}
+                          </span>
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#0B1220] block truncate">
+                              {service.name}
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              Code: {service.code}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Compact Stats */}
+                        <div className="flex items-center justify-between sm:justify-end gap-5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                          <div className="text-left sm:text-right">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                              Waiting
+                            </span>
+                            <span className="font-mono font-black text-[#0B1220] text-sm">
+                              {waiting}
+                            </span>
+                          </div>
+
+                          <div className="text-left sm:text-right min-w-[70px]">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                              Est. wait
+                            </span>
+                            <span className="font-mono font-medium text-slate-700 text-xs">
+                              {formatDuration(waitSecs)}
+                            </span>
+                          </div>
+
+                          <div className="min-w-[65px] text-right">
+                            <Badge variant={getDemandBadgeVariant(demand)} size="sm">
+                              {demand}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* 5-Metric Command Telemetry Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-4 border-t border-slate-800 text-xs">
-          {/* Metric 1: Active Desks */}
-          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold tracking-wider">
-              Active Desks
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-1">
-              <span className="text-2xl font-black font-mono text-white">
-                {activeCounters.length}
-              </span>
-              <span className="text-slate-400 text-[11px]">/ {counters.length} Total</span>
+        {/* Right (4 cols): Forecast */}
+        <div className="lg:col-span-4">
+          <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
+            <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Forecast</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Expected demand next hour</p>
+              </div>
+              <Link to="/admin/predictions">
+                <Button variant="ghost" size="sm" className="text-xs font-bold text-[#0B1220] hover:bg-slate-100">
+                  <span>View Details →</span>
+                </Button>
+              </Link>
             </div>
-          </div>
+            <div className="p-5 space-y-3.5 text-xs">
+              {/* Dark Navy Inner Rush Panel */}
+              <div className="p-4 bg-[#0B1220] text-white border border-[#0B1220] rounded-xl space-y-2 shadow-xs">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
+                  Next Hour Footfall
+                </span>
+                <div className="text-3xl font-black font-mono text-[#18B981]">
+                  +{totalForecastedNextHour}
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                  <span className="text-slate-300">Expected Demand:</span>
+                  <Badge variant={getDemandBadgeVariant(overallDemandLevel)} size="sm">
+                    {overallDemandLevel}
+                  </Badge>
+                </div>
+              </div>
 
-          {/* Metric 2: Active Services */}
-          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold tracking-wider">
-              Active Services
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-1">
-              <span className="text-2xl font-black font-mono text-white">
-                {activeServices.length}
-              </span>
-              <span className="text-slate-400 text-[11px]">/ {services.length} Total</span>
-            </div>
-          </div>
-
-          {/* Metric 3: Waiting Citizens */}
-          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold tracking-wider">
-              Waiting Citizens
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-1">
-              <span className="text-2xl font-black font-mono text-white">{totalWaiting}</span>
-              <span className="text-slate-400 text-[11px]">In Queue</span>
-            </div>
-          </div>
-
-          {/* Metric 4: Net Footfall */}
-          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold tracking-wider">
-              Current Footfall
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-1">
-              <span className="text-2xl font-black font-mono text-white">
-                {footfallSummary?.currentOccupancy ?? '0'}
-              </span>
-              <span className="text-slate-400 text-[11px]">Citizens in Center</span>
-            </div>
-          </div>
-
-          {/* Metric 5: Demand Level */}
-          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/80 col-span-2 sm:col-span-1">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold tracking-wider">
-              Center Demand
-            </span>
-            <div className="mt-1">
-              <Badge
-                variant={
-                  highestDemand === DemandLevel.SURGE || highestDemand === DemandLevel.HIGH
-                    ? 'destructive'
-                    : highestDemand === DemandLevel.MEDIUM
-                    ? 'warning'
-                    : 'success'
-                }
-                size="md"
-              >
-                {highestDemand}
-              </Badge>
+              {predictions[0]?.recommendation && (
+                <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl text-slate-700 text-[11px] leading-relaxed">
+                  <span className="font-semibold text-[#0B1220] block mb-0.5">Recommendation</span>
+                  {predictions[0].recommendation}
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {error && (
-        <AlertBanner
-          type="error"
-          title="Telemetry Error"
-          message={error}
-          onClose={() => setError(null)}
-        />
-      )}
+      {/* 4. Section 2: Counter Status + Footfall */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left (8 cols): Counter Status */}
+        <div className="lg:col-span-8">
+          <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
+            <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Counter Status</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Live desk utilization and active operator sessions</p>
+              </div>
+              <Link to="/admin/counters">
+                <Button variant="ghost" size="sm" className="text-xs font-bold text-[#0B1220] hover:bg-slate-100">
+                  <span>Manage Counters →</span>
+                </Button>
+              </Link>
+            </div>
+            <div className="p-5">
+              {counters.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">No counters configured yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {counters.map((counter) => {
+                    const session = counter.currentSession;
+                    const isShiftOpen = Boolean(session?.isActive);
+                    const operatorName = getCleanOperatorName(session?.user);
 
-      {isLoading ? (
-        <LoadingState message="Loading center command telemetry..." />
-      ) : (
-        /* Operational Two-Column Layout (Left 65% / Right 35%) */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* LEFT ~65% (8 cols): Department Service Queues & Physical Desks */}
-          <div className="lg:col-span-8 space-y-6">
-            {/* Department Service Queues Table */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <div>
-                  <CardTitle>Department Citizen Queues</CardTitle>
-                  <CardDescription>
-                    Real-time wait times, waiting citizens, and queue dispatch state
-                  </CardDescription>
-                </div>
-                <Link to="/admin/services">
-                  <Button variant="secondary" size="sm">
-                    <span>Manage Services →</span>
-                  </Button>
-                </Link>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {services.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">
-                    No services configured yet.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden bg-slate-50/50">
-                    {services.map((service) => {
-                      const pred = predictions.find((p) => p.serviceId === service.id);
-                      const waitSec = pred?.predictedWaitSeconds;
-                      const count = pred?.waitingCount ?? 0;
-                      const demand = pred?.demandLevel || DemandLevel.LOW;
-
-                      return (
-                        <div
-                          key={service.id}
-                          className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-slate-50 transition"
-                        >
-                          <div className="flex items-start gap-3 min-w-0">
-                            <Badge variant="navy" size="sm" className="shrink-0 mt-0.5">
-                              <span className="font-mono font-bold">{service.prefix}</span>
-                            </Badge>
-                            <div className="min-w-0">
-                              <strong className="text-slate-900 block font-semibold truncate">
-                                {service.name}
-                              </strong>
-                              <span className="text-slate-500 text-[11px] font-mono">
-                                Code: {service.code} • SLA: {service.avgDurationMinutes}m
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-4 self-end sm:self-auto shrink-0">
-                            <div className="text-right">
-                              <span className="font-mono font-bold text-slate-900 block">
-                                {count} waiting
-                              </span>
-                              <span className="text-[10px] text-slate-500">
-                                ~{waitSec ? formatWaitTime(waitSec) : `${count * service.avgDurationMinutes}m`}
-                              </span>
-                            </div>
-
-                            <Badge
-                              variant={
-                                demand === DemandLevel.HIGH || demand === DemandLevel.SURGE
-                                  ? 'destructive'
-                                  : demand === DemandLevel.MEDIUM
-                                  ? 'warning'
-                                  : 'success'
-                              }
-                              size="sm"
-                            >
-                              {demand}
-                            </Badge>
-
-                            {service.isActive ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium shrink-0">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                Open
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-medium shrink-0">
-                                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                                Closed
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Physical Service Desks & Operator Shifts */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <div>
-                  <CardTitle>Physical Counters & Operator Shifts</CardTitle>
-                  <CardDescription>
-                    Hardware desk status, logged-in operators, and shift timestamps
-                  </CardDescription>
-                </div>
-                <Link to="/admin/counters">
-                  <Button variant="secondary" size="sm">
-                    <span>Manage Desks →</span>
-                  </Button>
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {counters.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">
-                    No physical counters configured yet.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {counters.map((counter) => {
-                      const hasSession = !!counter.currentSession?.isActive;
-                      const operator =
-                        counter.currentSession?.user?.name ||
-                        counter.currentSession?.user?.email ||
-                        'Active Shift';
-
-                      return (
-                        <div
-                          key={counter.id}
-                          className="p-3.5 bg-white border border-slate-200/80 rounded-xl flex items-start justify-between gap-3 text-xs shadow-2xs"
-                        >
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-slate-900 text-sm">
-                                Desk #{counter.counterNumber}
-                              </span>
-                              <span className="text-slate-500 font-normal">({counter.name})</span>
-                            </div>
-
-                            <span className="text-[11px] text-slate-600 block mt-1">
-                              {hasSession ? (
-                                <span className="font-semibold text-slate-800">
-                                  Operator: {operator}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">Desk Standby / Shift Closed</span>
-                              )}
+                    return (
+                      <div
+                        key={counter.id}
+                        className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition shadow-2xs ${
+                          isShiftOpen
+                            ? 'bg-emerald-50/40 border-emerald-300/80'
+                            : 'bg-slate-50/70 border-slate-200/90'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-[#0B1220]">
+                              Counter {String(counter.counterNumber).padStart(2, '0')}
                             </span>
-
-                            {hasSession && counter.currentSession?.openedAt && (
-                              <span className="text-[10px] text-slate-400 block font-mono mt-0.5">
-                                Shift Open:{' '}
-                                {new Date(counter.currentSession.openedAt).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            )}
+                            <span className="text-slate-500 truncate">• {counter.name}</span>
                           </div>
-
-                          <div className="shrink-0">
-                            {hasSession ? (
-                              <Badge variant="success" size="sm" dot pulse>
-                                Shift Active
-                              </Badge>
-                            ) : (
-                              <Badge variant="neutral" size="sm">
-                                Offline
-                              </Badge>
-                            )}
-                          </div>
+                          <span className={`text-[11px] block mt-0.5 truncate ${isShiftOpen ? 'text-emerald-700 font-medium' : 'text-slate-400'}`}>
+                            {isShiftOpen ? operatorName : 'Desk Idle'}
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
 
-          {/* RIGHT ~35% (4 cols): IoT Footfall, Forecast Snapshot & Quick Links */}
-          <div className="lg:col-span-4 space-y-5">
-            {/* IoT Optical Gate Footfall Telemetry Snapshot */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle>IoT Footfall Telemetry</CardTitle>
-                  <Badge variant="navy" size="sm" dot pulse>
-                    IoT SENSORS
-                  </Badge>
+                        <div className="shrink-0">
+                          {isShiftOpen ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100/80 text-emerald-800 border border-emerald-200">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#18B981] animate-pulse" />
+                              Active
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-200/70 text-slate-600">
+                              Idle
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <CardDescription>Optical gate counters & center occupancy</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl text-center space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
-                    Current Building Occupancy
-                  </span>
-                  <span className="text-4xl font-black font-mono text-slate-900 block">
-                    {footfallSummary?.currentOccupancy ?? '0'}
-                  </span>
-                  <span className="text-[11px] text-slate-500 block">
-                    Peak Today: {footfallSummary?.peakOccupancyToday ?? '0'} citizens
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl text-center">
-                    <span className="text-[10px] text-slate-400 block uppercase font-medium">
-                      Inbound Today
-                    </span>
-                    <span className="font-mono font-bold text-slate-900 text-sm mt-0.5 block">
-                      +{footfallSummary?.todayCountIn ?? '0'}
-                    </span>
-                  </div>
-                  <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl text-center">
-                    <span className="text-[10px] text-slate-400 block uppercase font-medium">
-                      Outbound Today
-                    </span>
-                    <span className="font-mono font-bold text-slate-900 text-sm mt-0.5 block">
-                      -{footfallSummary?.todayCountOut ?? '0'}
-                    </span>
-                  </div>
-                </div>
-
-                <Link to="/admin/footfall" className="block pt-1">
-                  <Button variant="secondary" size="sm" fullWidth className="justify-between">
-                    <span>Detailed Footfall Analytics</span>
-                    <span>→</span>
-                  </Button>
-                </Link>
-              </CardContent>
-            </Card>
-
-            {/* Predictive Demand Engine Snapshot */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle>Demand & Rush Forecast</CardTitle>
-                  <span className="text-base" aria-hidden="true">
-                    🔮
-                  </span>
-                </div>
-                <CardDescription>Statistical wait & arrival projections</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-xs">
-                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Forecasted Next Hour</span>
-                    <span className="font-mono font-bold text-slate-900">
-                      ~{totalForecastedFootfall} citizens
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Demand State</span>
-                    <Badge
-                      variant={
-                        highestDemand === DemandLevel.HIGH || highestDemand === DemandLevel.SURGE
-                          ? 'destructive'
-                          : highestDemand === DemandLevel.MEDIUM
-                          ? 'warning'
-                          : 'success'
-                      }
-                      size="sm"
-                    >
-                      {highestDemand}
-                    </Badge>
-                  </div>
-                </div>
-
-                {/* Recommendations */}
-                {predictions[0]?.recommendation && (
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 text-[11px] leading-relaxed">
-                    <strong>Statistical Recommendation:</strong> {predictions[0].recommendation}
-                  </div>
-                )}
-
-                <Link to="/admin/predictions" className="block pt-1">
-                  <Button variant="secondary" size="sm" fullWidth className="justify-between">
-                    <span>Open Predictive Engine</span>
-                    <span>→</span>
-                  </Button>
-                </Link>
-              </CardContent>
-            </Card>
-
-            {/* System Health & Telemetry Status */}
-            <Card>
-              <CardHeader>
-                <CardTitle>System Health & Telemetry</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-xs text-slate-600">
-                <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                  <span>Socket.IO Queue Sync</span>
-                  <span
-                    className={`font-bold font-mono ${
-                      isSocketConnected ? 'text-emerald-700' : 'text-amber-600'
-                    }`}
-                  >
-                    {isSocketConnected ? '● LIVE' : '○ RECONNECTING'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                  <span>API REST Subsystem</span>
-                  <span
-                    className={`font-bold font-mono ${
-                      error ? 'text-rose-600' : 'text-emerald-700'
-                    }`}
-                  >
-                    {error ? '● DEGRADED' : '● OPERATIONAL'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                  <span>IoT Telemetry Source</span>
-                  <span className="text-slate-700 font-bold font-mono">
-                    {footfallSummary ? '● INGESTION / SIMULATOR' : '○ STANDBY'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between py-1">
-                  <span>Statistical Prediction Engine</span>
-                  <span
-                    className={`font-bold font-mono ${
-                      predictions.length > 0 ? 'text-emerald-700' : 'text-slate-500'
-                    }`}
-                  >
-                    {predictions.length > 0 ? '● ACTIVE' : '○ STANDBY'}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+              )}
+            </div>
           </div>
         </div>
-      )}
+
+        {/* Right (4 cols): Footfall */}
+        <div className="lg:col-span-4">
+          <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
+            <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Footfall</h3>
+                <p className="text-xs text-slate-500 mt-0.5">IoT entry and exit telemetry</p>
+              </div>
+              <Link to="/admin/footfall">
+                <Button variant="ghost" size="sm" className="text-xs font-bold text-[#0B1220] hover:bg-slate-100">
+                  <span>View Footfall →</span>
+                </Button>
+              </Link>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 bg-emerald-50/50 border border-emerald-200/80 rounded-xl">
+                  <span className="text-[10px] font-bold uppercase text-emerald-800/80 block">
+                    Today Entries
+                  </span>
+                  <span className="text-xl font-mono font-black text-emerald-950 block mt-0.5">
+                    +{footfall?.todayCountIn ?? 0}
+                  </span>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Today Exits
+                  </span>
+                  <span className="text-xl font-mono font-black text-slate-800 block mt-0.5">
+                    -{footfall?.todayCountOut ?? 0}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500">Current Occupancy:</span>
+                  <span className="font-mono font-bold text-[#0B1220]">
+                    {footfall?.currentOccupancy ?? 0}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500">Peak Today:</span>
+                  <span className="font-mono font-medium text-slate-700">
+                    {footfall?.peakOccupancyToday ?? 0}
+                  </span>
+                </div>
+                {(() => {
+                  const iotStatus = getIotDeviceStatus(footfall?.lastEventAt);
+                  return (
+                    <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-200/70">
+                      <span className="text-slate-500">IoT Gate Status:</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 text-right">
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${iotStatus.dotColor} ${iotStatus.isOnline ? 'animate-pulse' : ''}`} />
+                        <span>{iotStatus.label}</span>
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

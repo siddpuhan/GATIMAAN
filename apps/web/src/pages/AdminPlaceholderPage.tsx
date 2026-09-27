@@ -1,13 +1,15 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card.js';
-import { Badge, BadgeVariant } from '../components/ui/Badge.js';
+import { Button } from '../components/ui/Button.js';
+import { Badge } from '../components/ui/Badge.js';
 
 interface AdminPlaceholderPageProps {
   title: string;
-  category: 'OPERATE' | 'CONFIGURE' | 'INSIGHT' | 'SYSTEM';
+  category: string;
   description: string;
   upcomingPhase: string;
-  icon: string;
+  icon?: string;
 }
 
 export function AdminPlaceholderPage({
@@ -15,90 +17,57 @@ export function AdminPlaceholderPage({
   category,
   description,
   upcomingPhase,
-  icon,
+  icon = '📊',
 }: AdminPlaceholderPageProps) {
-  const getCategoryBadgeVariant = (cat: string): BadgeVariant => {
-    switch (cat) {
-      case 'OPERATE':
-        return 'navy';
-      case 'CONFIGURE':
-        return 'warning';
-      case 'INSIGHT':
-        return 'success';
-      case 'SYSTEM':
-      default:
-        return 'neutral';
-    }
-  };
-
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <Card className="bg-white border border-slate-300 shadow-sm">
-        <CardHeader className="border-b border-slate-100 pb-4">
-          <div className="flex items-center justify-between gap-3">
+    <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <Link to="/admin" className="hover:text-slate-800 transition">
+          Admin Portal
+        </Link>
+        <span>/</span>
+        <span className="text-slate-400">{category}</span>
+        <span>/</span>
+        <span className="font-semibold text-slate-900">{title}</span>
+      </div>
+
+      <Card className="p-4 sm:p-6 bg-white border border-slate-200 shadow-sm">
+        <CardHeader className="text-center sm:text-left space-y-2 pb-4 border-b border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="text-3xl p-2.5 bg-slate-100 rounded-2xl border border-slate-200" aria-hidden="true">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-2xl">
                 {icon}
-              </span>
+              </div>
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Badge variant={getCategoryBadgeVariant(category)} size="sm">
-                    {category}
-                  </Badge>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {upcomingPhase}
-                  </span>
-                </div>
-                <CardTitle className="text-xl font-bold text-slate-900 tracking-tight">
-                  {title}
-                </CardTitle>
+                <CardTitle className="text-xl font-bold text-slate-900">{title}</CardTitle>
+                <CardDescription className="text-xs text-slate-500 mt-0.5">
+                  {category} · {upcomingPhase}
+                </CardDescription>
               </div>
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span>Telemetry Module</span>
-            </span>
+            <Badge variant="navy" size="md">
+              ROADMAP MODULE
+            </Badge>
           </div>
-          <CardDescription className="text-xs text-slate-600 mt-2">
-            {description}
-          </CardDescription>
         </CardHeader>
 
-        <CardContent className="pt-6 space-y-6">
-          <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Command Architecture Notice
-            </h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              This module provides administrative decision-support capabilities for <strong>{title}</strong>.
-              Live telemetry is aggregated through background IoT and deterministic analytical engines.
-            </p>
+        <CardContent className="pt-4 space-y-6 text-xs text-slate-600">
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+            <h4 className="font-bold text-slate-900 text-sm">Module Purpose & Scope</h4>
+            <p className="leading-relaxed">{description}</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 bg-white rounded-xl border border-slate-200 space-y-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">
-                Access Level
-              </span>
-              <p className="text-xs font-semibold text-slate-800">
-                ADMIN Authorized Personnel Only
-              </p>
-              <p className="text-[11px] text-slate-500">
-                Restricted from citizen and operator roles.
-              </p>
-            </div>
-
-            <div className="p-4 bg-white rounded-xl border border-slate-200 space-y-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">
-                Data Feeds & Stream
-              </span>
-              <p className="text-xs font-semibold text-slate-800">
-                Real-time Socket.IO & REST Telemetry
-              </p>
-              <p className="text-[11px] text-slate-500">
-                Encrypted government service bus connection.
-              </p>
-            </div>
+          <div className="flex items-center gap-3 pt-2">
+            <Link to="/admin">
+              <Button variant="outline" size="sm">
+                <span>← Back to Overview</span>
+              </Button>
+            </Link>
+            <Link to="/admin/queue">
+              <Button variant="primary" size="sm">
+                <span>Open Queue Desk →</span>
+              </Button>
+            </Link>
           </div>
         </CardContent>
       </Card>

@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { ticketsRouter } from '../routes/tickets.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma } from '../db/client.js';
+import { prisma, disconnectDb } from '../db/client.js';
 
 describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
   const randomSuffix = Math.floor(Math.random() * 9000) + 1000;
@@ -166,12 +166,24 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     await prisma.user.deleteMany({
       where: { clerkUserId: { in: [adminClerkId1, adminClerkId2, custClerkId] } },
     });
+
+    await disconnectDb();
   });
 
   describe('Ticket Issuance (POST /api/tickets/issue)', () => {
-    it('should reject ticket issuance for nonexistent service with 404', async () => {
+    it('should reject unauthenticated request to POST /api/tickets/issue with 401', async () => {
       const app = createApp();
       const res = await request(app)
+        .post('/api/tickets/issue')
+        .send({ serviceId: activeServiceId });
+
+      assert.equal(res.status, 401);
+      assert.equal(res.body.error, 'Unauthorized');
+    });
+
+    it('should reject ticket issuance for nonexistent service with 404', async () => {
+      const customerApp = createCustomerApp();
+      const res = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: '00000000-0000-0000-0000-000000000000' });
 
@@ -180,8 +192,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should reject ticket issuance for inactive service with 400', async () => {
-      const app = createApp();
-      const res = await request(app)
+      const customerApp = createCustomerApp();
+      const res = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: inactiveServiceId });
 
@@ -190,8 +202,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should issue first ticket sequentially with prefix and 001', async () => {
-      const app = createApp();
-      const res = await request(app)
+      const customerApp = createCustomerApp();
+      const res = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId });
 
@@ -203,8 +215,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should issue second ticket sequentially with prefix and 002', async () => {
-      const app = createApp();
-      const res = await request(app)
+      const customerApp = createCustomerApp();
+      const res = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId });
 
@@ -213,11 +225,11 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should issue tickets concurrently without duplicate numbers or collisions', async () => {
-      const app = createApp();
+      const customerApp = createCustomerApp();
       const promises = [
-        request(app).post('/api/tickets/issue').send({ serviceId: activeServiceId }),
-        request(app).post('/api/tickets/issue').send({ serviceId: activeServiceId }),
-        request(app).post('/api/tickets/issue').send({ serviceId: activeServiceId }),
+        request(customerApp).post('/api/tickets/issue').send({ serviceId: activeServiceId }),
+        request(customerApp).post('/api/tickets/issue').send({ serviceId: activeServiceId }),
+        request(customerApp).post('/api/tickets/issue').send({ serviceId: activeServiceId }),
       ];
 
       const responses = await Promise.all(promises);
@@ -254,19 +266,19 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
         where: { serviceId: activeServiceId },
       });
 
-      const app = createApp();
-      const t1 = await request(app)
+      const customerApp = createCustomerApp();
+      const t1 = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId, priority: 1 });
       ticket1Id = t1.body.id;
 
-      const t2 = await request(app)
+      const t2 = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId, priority: 1 });
       ticket2Id = t2.body.id;
 
       // Higher priority ticket issued later
-      const tPriority = await request(app)
+      const tPriority = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId, priority: 5 });
       priorityTicketId = tPriority.body.id;
@@ -348,8 +360,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       });
 
       // Issue a waiting ticket
-      const app = createApp();
-      const res = await request(app)
+      const customerApp = createCustomerApp();
+      const res = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId });
       lifecycleTicketId = res.body.id;
@@ -446,14 +458,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
   describe('Skip / No-Show & Ticket Cancellation', () => {
     it('should allow skipping a CALLED ticket (CALLED -> NO_SHOW)', async () => {
-      const app = createApp();
-
-      // Clear tickets for clean test state
-      await prisma.ticket.deleteMany({
-        where: { serviceId: activeServiceId },
-      });
-
-      await request(app)
+      const customerApp = createCustomerApp();
+      await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId });
 
@@ -475,23 +481,100 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should allow cancelling a WAITING ticket (WAITING -> CANCELLED)', async () => {
-      const app = createApp();
-      const t = await request(app)
+      const customerApp = createCustomerApp();
+      const t = await request(customerApp)
         .post('/api/tickets/issue')
         .send({ serviceId: activeServiceId });
 
-      const cancelRes = await request(app)
+      const cancelRes = await request(customerApp)
         .post(`/api/tickets/${t.body.id}/cancel`);
 
       assert.equal(cancelRes.status, 200, `Cancel Error: ${JSON.stringify(cancelRes.body)}`);
       assert.equal(cancelRes.body.ticket.status, 'CANCELLED');
       assert.ok(cancelRes.body.ticket.cancelledAt);
     });
+
+    it('should allow cancelling a ticket using human-facing ticketNumber', async () => {
+      const customerApp = createCustomerApp();
+      const t = await request(customerApp)
+        .post('/api/tickets/issue')
+        .send({ serviceId: activeServiceId });
+
+      const cancelRes = await request(customerApp)
+        .post(`/api/tickets/${t.body.ticketNumber}/cancel`);
+
+      assert.equal(cancelRes.status, 200, `Cancel Error: ${JSON.stringify(cancelRes.body)}`);
+      assert.equal(cancelRes.body.ticket.status, 'CANCELLED');
+      assert.equal(cancelRes.body.ticket.id, t.body.id);
+    });
+  });
+
+  describe('Ticket Retrieval & Track Token (Dual UUID / ticketNumber Resolution)', () => {
+    let testTicketUuid: string;
+    let testTicketNumber: string;
+
+    before(async () => {
+      const customerApp = createCustomerApp();
+      const res = await request(customerApp)
+        .post('/api/tickets/issue')
+        .send({ serviceId: activeServiceId, priority: 1 });
+      testTicketUuid = res.body.id;
+      testTicketNumber = res.body.ticketNumber;
+    });
+
+    it('should retrieve ticket details using database UUID', async () => {
+      const app = createApp();
+      const res = await request(app).get(`/api/tickets/${testTicketUuid}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.id, testTicketUuid);
+      assert.equal(res.body.ticketNumber, testTicketNumber);
+    });
+
+    it('should retrieve ticket details using human-facing ticketNumber (exact and lowercase)', async () => {
+      const app = createApp();
+
+      // Exact case (e.g. A001)
+      const resExact = await request(app).get(`/api/tickets/${testTicketNumber}`);
+      assert.equal(resExact.status, 200);
+      assert.equal(resExact.body.id, testTicketUuid);
+      assert.equal(resExact.body.ticketNumber, testTicketNumber);
+
+      // Lowercase (e.g. a001)
+      const resLower = await request(app).get(`/api/tickets/${testTicketNumber.toLowerCase()}`);
+      assert.equal(resLower.status, 200);
+      assert.equal(resLower.body.id, testTicketUuid);
+      assert.equal(resLower.body.ticketNumber, testTicketNumber);
+    });
+
+    it('should calculate queue position using human-facing ticketNumber', async () => {
+      const app = createApp();
+      const res = await request(app).get(`/api/tickets/${testTicketNumber}/position`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.ticketId, testTicketUuid);
+      assert.equal(res.body.ticketNumber, testTicketNumber);
+      assert.ok(typeof res.body.position === 'number');
+    });
+
+    it('should return 404 for invalid/non-existent identifier (both invalid UUID and invalid token)', async () => {
+      const app = createApp();
+
+      // Non-existent UUID
+      const resUuid = await request(app).get('/api/tickets/00000000-0000-0000-0000-000000000000');
+      assert.equal(resUuid.status, 404);
+
+      // Non-existent token number
+      const resToken = await request(app).get('/api/tickets/NONEXISTENT999');
+      assert.equal(resToken.status, 404);
+
+      // Non-existent position lookup
+      const resPos = await request(app).get('/api/tickets/NONEXISTENT999/position');
+      assert.equal(resPos.status, 404);
+    });
   });
 
   describe('High-Concurrency Call-Next Protection (FOR UPDATE SKIP LOCKED)', () => {
     it('should ensure two concurrent call-next requests dequeue distinct tickets', async () => {
-      const app = createApp();
+      const customerApp = createCustomerApp();
 
       // Clear tickets
       await prisma.ticket.deleteMany({
@@ -499,8 +582,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       });
 
       // Issue 2 tickets
-      const t1 = await request(app).post('/api/tickets/issue').send({ serviceId: activeServiceId });
-      const t2 = await request(app).post('/api/tickets/issue').send({ serviceId: activeServiceId });
+      const t1 = await request(customerApp).post('/api/tickets/issue').send({ serviceId: activeServiceId });
+      const t2 = await request(customerApp).post('/api/tickets/issue').send({ serviceId: activeServiceId });
 
       assert.equal(t1.status, 201);
       assert.equal(t2.status, 201);

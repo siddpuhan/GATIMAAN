@@ -52,11 +52,11 @@ export function extractRoleFromAuth(auth?: AuthData | (() => AuthData)): UserRol
     (claims?.role as string | undefined);
 
   if (typeof rawRole === 'string') {
-    const upper = rawRole.toUpperCase();
-    if (upper === UserRole.ADMIN) {
+    const normalized = rawRole.toUpperCase();
+    if (normalized === UserRole.ADMIN) {
       return UserRole.ADMIN;
     }
-    if (upper === UserRole.OPERATOR) {
+    if (normalized === UserRole.OPERATOR) {
       return UserRole.OPERATOR;
     }
   }

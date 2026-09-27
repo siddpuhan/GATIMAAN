@@ -5,10 +5,12 @@ import {
   REALTIME_TOPICS,
   TicketSubscriptionInput,
   QueueSubscriptionInput,
+  UserSubscriptionInput,
   SubscriptionAck,
 } from '@gatimaan/shared';
 import { config } from '../config/env.js';
 import { eventBus } from '../events/eventBus.js';
+import { initNotificationSubscribers } from '../events/notificationSubscriber.js';
 
 let ioInstance: Server | null = null;
 
@@ -152,17 +154,40 @@ export function initSocketServer(httpServer: HttpServer): Server {
       }
     );
 
+    // User Notifications Subscription
     socket.on(
-      REALTIME_TOPICS.SERVICES_UNSUBSCRIBE,
-      (_data: unknown, callback?: (ack: SubscriptionAck) => void) => {
-        const room = 'services';
-        socket.leave(room);
+      REALTIME_TOPICS.USER_SUBSCRIBE,
+      (data: UserSubscriptionInput, callback?: (ack: SubscriptionAck) => void) => {
+        if (!data || !data.userId || typeof data.userId !== 'string') {
+          if (callback) {
+            callback({ success: false, room: '', message: 'Invalid userId provided' });
+          }
+          return;
+        }
+        const room = `user:${data.userId}`;
+        socket.join(room);
         if (callback) {
           callback({ success: true, room });
         }
       }
     );
+
+    socket.on(
+      REALTIME_TOPICS.USER_UNSUBSCRIBE,
+      (data: UserSubscriptionInput, callback?: (ack: SubscriptionAck) => void) => {
+        if (data?.userId) {
+          const room = `user:${data.userId}`;
+          socket.leave(room);
+          if (callback) {
+            callback({ success: true, room });
+          }
+        }
+      }
+    );
   });
+
+  // Initialize in-process eventBus subscribers for notification generation
+  initNotificationSubscribers();
 
   // Wire up EventBus listeners to broadcast to respective rooms
   eventBus.on(REALTIME_EVENTS.TICKET_UPDATED, (payload) => {
@@ -183,6 +208,21 @@ export function initSocketServer(httpServer: HttpServer): Server {
 
   eventBus.on(REALTIME_EVENTS.SERVICE_UPDATED, (payload) => {
     io.to('services').emit(REALTIME_EVENTS.SERVICE_UPDATED, payload);
+  });
+
+  eventBus.on(REALTIME_EVENTS.NOTIFICATION_CREATED, (payload) => {
+    if (payload.notification.userId) {
+      io.to(`user:${payload.notification.userId}`).emit(
+        REALTIME_EVENTS.NOTIFICATION_CREATED,
+        payload
+      );
+    }
+    if (payload.notification.ticketId) {
+      io.to(`ticket:${payload.notification.ticketId}`).emit(
+        REALTIME_EVENTS.NOTIFICATION_CREATED,
+        payload
+      );
+    }
   });
 
   return io;
