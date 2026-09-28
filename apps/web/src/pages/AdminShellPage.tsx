@@ -9,6 +9,9 @@ import { AdminOverviewPage } from './AdminOverviewPage.js';
 import { QueueDesk } from '../components/admin/QueueDesk.js';
 import { ServicesManagement } from '../components/admin/ServicesManagement.js';
 import { CountersManagement } from '../components/admin/CountersManagement.js';
+import { FootfallIntelligencePage } from './FootfallIntelligencePage.js';
+import { AdminAnalyticsPage } from './AdminAnalyticsPage.js';
+import { AdminPredictionsPage } from './AdminPredictionsPage.js';
 import { AdminPlaceholderPage } from './AdminPlaceholderPage.js';
 
 interface RouteMeta {
@@ -116,13 +119,7 @@ export function AdminShellPage() {
                 path="footfall"
                 element={
                   <ProtectedRoute allowedRoles={[UserRole.ADMIN]}>
-                    <AdminPlaceholderPage
-                      title="Footfall Intelligence"
-                      category="INSIGHT"
-                      description="Real-time citizen arrival tracking, peak traffic volume analysis, and historical footfall heatmaps for Tehsil and Collectorate centers."
-                      upcomingPhase="Phase 2 Analytics"
-                      icon="👥"
-                    />
+                    <FootfallIntelligencePage />
                   </ProtectedRoute>
                 }
               />
@@ -130,13 +127,7 @@ export function AdminShellPage() {
                 path="analytics"
                 element={
                   <ProtectedRoute allowedRoles={[UserRole.ADMIN]}>
-                    <AdminPlaceholderPage
-                      title="Queue & SLA Analytics"
-                      category="INSIGHT"
-                      description="Detailed department throughput logs, operator resolution times, wait-time SLA compliance, and center performance dashboards."
-                      upcomingPhase="Phase 2 Analytics"
-                      icon="📈"
-                    />
+                    <AdminAnalyticsPage />
                   </ProtectedRoute>
                 }
               />
@@ -144,13 +135,7 @@ export function AdminShellPage() {
                 path="predictions"
                 element={
                   <ProtectedRoute allowedRoles={[UserRole.ADMIN]}>
-                    <AdminPlaceholderPage
-                      title="Predictive Demand Engine"
-                      category="INSIGHT"
-                      description="Machine learning forecasting models predicting expected rush hours, seasonal demand spikes, and proactive counter allocation."
-                      upcomingPhase="Phase 4 AI Insights"
-                      icon="🔮"
-                    />
+                    <AdminPredictionsPage />
                   </ProtectedRoute>
                 }
               />

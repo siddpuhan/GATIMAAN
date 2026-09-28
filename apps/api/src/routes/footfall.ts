@@ -44,6 +44,41 @@ footfallRouter.get(
 );
 
 /**
+ * GET /api/footfall/events
+ * Lists the most recent live footfall events with associated device details.
+ */
+footfallRouter.get(
+  '/api/footfall/events',
+  ...adminGuard,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const limit = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit))) : 25;
+      const events = await footfallService.listRecentEvents(limit);
+      res.status(200).json(events);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/footfall/devices
+ * Lists registered IoT devices and their current operational status.
+ */
+footfallRouter.get(
+  '/api/footfall/devices',
+  ...adminGuard,
+  async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const devices = await footfallService.listDevices();
+      res.status(200).json(devices);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/footfall/snapshots/generate
  * Triggers on-demand generation of an hourly snapshot.
  */
@@ -60,3 +95,4 @@ footfallRouter.post(
     }
   }
 );
+

@@ -44,6 +44,25 @@ function createCustomerApp() {
   return app;
 }
 
+function createOperatorApp() {
+  const app = express();
+  app.use(express.json());
+  app.use((req: Request, _res: Response, next) => {
+    req.auth = () => ({
+      userId: 'test_operator_counters',
+      sessionClaims: {
+        email: 'operator_counters@test.local',
+        name: 'Desk Operator User',
+        publicMetadata: { role: 'OPERATOR' },
+      },
+    });
+    next();
+  });
+  app.use('/', countersRouter);
+  app.use(errorHandler);
+  return app;
+}
+
 describe('Counters and Counter Sessions API Integration Tests', () => {
   const testCounterNumber = 9000 + Math.floor(Math.random() * 900);
   let createdCounterId: string;
@@ -63,7 +82,7 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
 
     // Clean up test users
     await prisma.user.deleteMany({
-      where: { clerkUserId: { in: ['test_admin_counters', 'test_cust_counters'] } },
+      where: { clerkUserId: { in: ['test_admin_counters', 'test_cust_counters', 'test_operator_counters'] } },
     });
 
     await disconnectDb();
@@ -230,6 +249,38 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
       const res = await request(adminApp).post(`/api/counters/${createdCounterId}/open`);
       assert.equal(res.status, 400);
       assert.equal(res.body.error, 'BadRequestError');
+
+      // Reactivate counter
+      await request(adminApp)
+        .patch(`/api/counters/${createdCounterId}/status`)
+        .send({ isActive: true });
+    });
+
+    it('should allow OPERATOR to open and close a counter session', async () => {
+      const operatorApp = createOperatorApp();
+
+      // OPERATOR opens session
+      const openRes = await request(operatorApp).post(`/api/counters/${createdCounterId}/open`);
+      assert.equal(openRes.status, 200);
+      assert.equal(openRes.body.message, 'Counter opened successfully');
+      assert.ok(openRes.body.session);
+      assert.equal(openRes.body.session.counterId, createdCounterId);
+      assert.equal(openRes.body.session.isActive, true);
+
+      // Verify in DB
+      const sessionInDb = await prisma.counterSession.findUnique({
+        where: { id: openRes.body.session.id },
+        include: { user: true },
+      });
+      assert.ok(sessionInDb);
+      assert.equal(sessionInDb.isActive, true);
+      assert.equal(sessionInDb.user.role, 'OPERATOR');
+
+      // OPERATOR closes session
+      const closeRes = await request(operatorApp).post(`/api/counters/${createdCounterId}/close`);
+      assert.equal(closeRes.status, 200);
+      assert.equal(closeRes.body.message, 'Counter closed successfully');
+      assert.equal(closeRes.body.session.isActive, false);
     });
   });
 });

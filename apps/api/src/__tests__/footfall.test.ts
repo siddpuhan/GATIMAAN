@@ -238,4 +238,68 @@ describe('Footfall Ingestion & Telemetry Integration Tests', () => {
     assert.ok(typeof authRes.body.currentOccupancy === 'number');
     assert.ok(typeof authRes.body.todayCountIn === 'number');
   });
+
+  it('should list recent footfall events via GET /api/footfall/events with admin authorization', async () => {
+    const adminApp = express();
+    adminApp.use((req: Request, _res: Response, next) => {
+      req.auth = () => ({
+        userId: 'admin_test_123',
+        sessionClaims: { metadata: { role: 'ADMIN' } },
+      });
+      next();
+    });
+    adminApp.get(
+      '/api/footfall/events',
+      requireAuth,
+      requireRole(UserRole.ADMIN),
+      syncUserMiddleware,
+      async (req, res, next) => {
+        try {
+          const limit = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit))) : 25;
+          const events = await footfallService.listRecentEvents(limit);
+          res.status(200).json(events);
+        } catch (err) {
+          next(err);
+        }
+      }
+    );
+
+    const res = await request(adminApp).get('/api/footfall/events?limit=10');
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(res.body));
+    assert.ok(res.body.length > 0);
+    assert.ok(res.body[0].deviceId);
+    assert.ok(res.body[0].eventType);
+  });
+
+  it('should list registered devices via GET /api/footfall/devices with admin authorization', async () => {
+    const adminApp = express();
+    adminApp.use((req: Request, _res: Response, next) => {
+      req.auth = () => ({
+        userId: 'admin_test_123',
+        sessionClaims: { metadata: { role: 'ADMIN' } },
+      });
+      next();
+    });
+    adminApp.get(
+      '/api/footfall/devices',
+      requireAuth,
+      requireRole(UserRole.ADMIN),
+      syncUserMiddleware,
+      async (_req, res, next) => {
+        try {
+          const devices = await footfallService.listDevices();
+          res.status(200).json(devices);
+        } catch (err) {
+          next(err);
+        }
+      }
+    );
+
+    const res = await request(adminApp).get('/api/footfall/devices');
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(res.body));
+    assert.ok(res.body.some((d: { deviceId: string }) => d.deviceId === testDeviceId));
+  });
 });
+

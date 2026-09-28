@@ -4,6 +4,7 @@ import express, { Request, Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import { ticketsRouter } from '../routes/tickets.js';
+import { countersRouter } from '../routes/counters.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { prisma, disconnectDb } from '../db/client.js';
 
@@ -18,6 +19,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
   const adminEmail1 = `admin_q1_${randomSuffix}@test.local`;
   const adminClerkId2 = `test_admin_q2_${randomSuffix}`;
   const adminEmail2 = `admin_q2_${randomSuffix}@test.local`;
+  const operatorClerkId = `test_op_q_${randomSuffix}`;
+  const operatorEmail = `op_q_${randomSuffix}@test.local`;
   const custClerkId = `test_cust_q_${randomSuffix}`;
   const custEmail = `cust_q_${randomSuffix}@test.local`;
 
@@ -42,6 +45,27 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       });
       next();
     });
+    app.use('/', countersRouter);
+    app.use('/', ticketsRouter);
+    app.use(errorHandler);
+    return app;
+  }
+
+  function createOperatorApp(opClerkId = operatorClerkId, opEmail = operatorEmail) {
+    const app = express();
+    app.use(express.json());
+    app.use((req: Request, _res: Response, next) => {
+      req.auth = () => ({
+        userId: opClerkId,
+        sessionClaims: {
+          email: opEmail,
+          name: `Operator User ${opClerkId}`,
+          publicMetadata: { role: 'OPERATOR' },
+        },
+      });
+      next();
+    });
+    app.use('/', countersRouter);
     app.use('/', ticketsRouter);
     app.use(errorHandler);
     return app;
@@ -60,6 +84,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       });
       next();
     });
+    app.use('/', countersRouter);
     app.use('/', ticketsRouter);
     app.use(errorHandler);
     return app;
@@ -137,38 +162,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     adminUserId2 = adminUser2.id;
   });
 
-  after(async () => {
-    // Clean up tickets
-    await prisma.ticket.deleteMany({
-      where: {
-        serviceId: { in: [activeServiceId, inactiveServiceId] },
-      },
-    });
 
-    // Clean up counter sessions
-    await prisma.counterSession.deleteMany({
-      where: {
-        counterId: { in: [counterId1, counterId2] },
-      },
-    });
-
-    // Clean up counters
-    await prisma.counter.deleteMany({
-      where: { id: { in: [counterId1, counterId2] } },
-    });
-
-    // Clean up services
-    await prisma.service.deleteMany({
-      where: { id: { in: [activeServiceId, inactiveServiceId] } },
-    });
-
-    // Clean up test users
-    await prisma.user.deleteMany({
-      where: { clerkUserId: { in: [adminClerkId1, adminClerkId2, custClerkId] } },
-    });
-
-    await disconnectDb();
-  });
 
   describe('Ticket Issuance (POST /api/tickets/issue)', () => {
     it('should reject unauthenticated request to POST /api/tickets/issue with 401', async () => {
@@ -612,6 +606,79 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
   });
 
+  describe('OPERATOR Role End-to-End Integration Workflow', () => {
+    let opTicketId: string;
+
+    it('should allow OPERATOR to open counter session, call next citizen, serve, and complete ticket', async () => {
+      const operatorApp = createOperatorApp();
+      const customerApp = createCustomerApp();
+
+      // 1. Clear existing tickets and sessions on Counter 2
+      await prisma.ticket.deleteMany({ where: { serviceId: activeServiceId } });
+      await prisma.counterSession.deleteMany({ where: { counterId: counterId2 } });
+
+      // 2. OPERATOR opens Counter 2 session via API
+      const openRes = await request(operatorApp)
+        .post(`/api/counters/${counterId2}/open`);
+
+      assert.equal(openRes.status, 200, `Open error: ${JSON.stringify(openRes.body)}`);
+      assert.equal(openRes.body.message, 'Counter opened successfully');
+      assert.ok(openRes.body.session);
+      assert.equal(openRes.body.session.counterId, counterId2);
+      assert.equal(openRes.body.session.isActive, true);
+
+      // 3. CUSTOMER issues ticket
+      const issueRes = await request(customerApp)
+        .post('/api/tickets/issue')
+        .send({ serviceId: activeServiceId });
+
+      assert.equal(issueRes.status, 201);
+      opTicketId = issueRes.body.id;
+
+      // 4. OPERATOR calls next waiting ticket to Counter 2
+      const callRes = await request(operatorApp)
+        .post('/api/tickets/call-next')
+        .send({ counterId: counterId2, serviceId: activeServiceId });
+
+      assert.equal(callRes.status, 200, `Call next error: ${JSON.stringify(callRes.body)}`);
+      assert.ok(callRes.body.ticket);
+      assert.equal(callRes.body.ticket.id, opTicketId);
+      assert.equal(callRes.body.ticket.status, 'CALLED');
+      assert.equal(callRes.body.ticket.counterId, counterId2);
+
+      // 5. OPERATOR starts serving the citizen
+      const serveRes = await request(operatorApp)
+        .post(`/api/tickets/${opTicketId}/serve`)
+        .send({ counterId: counterId2 });
+
+      assert.equal(serveRes.status, 200, `Serve error: ${JSON.stringify(serveRes.body)}`);
+      assert.equal(serveRes.body.ticket.status, 'SERVING');
+
+      // 6. OPERATOR completes the service
+      const completeRes = await request(operatorApp)
+        .post(`/api/tickets/${opTicketId}/complete`)
+        .send({ counterId: counterId2 });
+
+      assert.equal(completeRes.status, 200, `Complete error: ${JSON.stringify(completeRes.body)}`);
+      assert.equal(completeRes.body.ticket.status, 'COMPLETED');
+
+      // 7. OPERATOR closes the counter session
+      const closeRes = await request(operatorApp)
+        .post(`/api/counters/${counterId2}/close`);
+
+      assert.equal(closeRes.status, 200, `Close error: ${JSON.stringify(closeRes.body)}`);
+      assert.equal(closeRes.body.session.isActive, false);
+
+      // 8. Attempting call-next after closing session returns 409
+      const callAfterCloseRes = await request(operatorApp)
+        .post('/api/tickets/call-next')
+        .send({ counterId: counterId2, serviceId: activeServiceId });
+
+      assert.equal(callAfterCloseRes.status, 409);
+      assert.equal(callAfterCloseRes.body.error, 'ConflictError');
+    });
+  });
+
   after(async () => {
     // Clean up test tickets, counter sessions, counters, and services
     await prisma.ticket.deleteMany({
@@ -641,8 +708,10 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
     await prisma.user.deleteMany({
       where: {
-        clerkUserId: { in: [adminClerkId1, adminClerkId2, custClerkId] },
+        clerkUserId: { in: [adminClerkId1, adminClerkId2, operatorClerkId, custClerkId] },
       },
     });
+
+    await disconnectDb();
   });
 });

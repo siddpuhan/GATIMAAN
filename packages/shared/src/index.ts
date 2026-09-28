@@ -371,6 +371,18 @@ export interface FootfallEventDTO {
   createdAt: Date | string;
 }
 
+export interface FootfallEventWithDeviceDTO extends FootfallEventDTO {
+  device?: {
+    id: string;
+    deviceId: string;
+    name: string;
+    location: string | null;
+    deviceType: DeviceType;
+    isActive: boolean;
+    lastSeenAt: Date | string | null;
+  } | null;
+}
+
 export interface FootfallSnapshotDTO {
   id: string;
   timestamp: Date | string;

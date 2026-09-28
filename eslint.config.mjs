@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/generated/**',
       'firmware/**',
+      'hardware/**',
       'tools/**',
     ],
   },

@@ -202,6 +202,27 @@ describe('Database User Synchronization Integration Tests', () => {
     assert.equal(dbRecord.role, 'CUSTOMER');
   });
 
+  it('should synchronize role elevation to OPERATOR when Clerk metadata specifies OPERATOR', async () => {
+    const operatorAuth = {
+      userId: testClerkId,
+      sessionClaims: {
+        email: `${testClerkId}@test.local`,
+        name: 'Test Operator',
+        metadata: { role: 'OPERATOR' },
+      },
+    };
+
+    const syncedUser = await syncUserRecord(operatorAuth as unknown as NonNullable<Request['auth']>);
+
+    assert.equal(syncedUser.role, UserRole.OPERATOR);
+
+    const dbRecord = await prisma.user.findUnique({
+      where: { clerkUserId: testClerkId },
+    });
+    assert.ok(dbRecord);
+    assert.equal(dbRecord.role, 'OPERATOR');
+  });
+
   it('should synchronize role elevation to ADMIN when Clerk metadata updates', async () => {
     const updatedAuth = {
       userId: testClerkId,

@@ -357,6 +357,17 @@ All telemetry endpoints require `ADMIN` role.
 - **Query Params**: `date` (optional, `YYYY-MM-DD`)
 - **Response**: `200 OK` — Array of `FootfallSnapshotDTO`
 
+### `GET /api/footfall/events`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Retrieves the most recent live footfall events with associated device details.
+- **Query Params**: `limit` (optional, integer, default `25`, max `100`)
+- **Response**: `200 OK` — Array of `FootfallEventWithDeviceDTO`
+
+### `GET /api/footfall/devices`
+- **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
+- **Description**: Lists registered hardware IoT devices and their current operational status.
+- **Response**: `200 OK` — Array of `DeviceDTO`
+
 ### `POST /api/footfall/snapshots/generate`
 - **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
 - **Description**: Manually triggers creation/update of an hourly footfall snapshot.

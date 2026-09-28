@@ -140,7 +140,7 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
     (claims?.first_name ? `${claims.first_name} ${claims.last_name || ''}`.trim() : null);
 
   const authoritativeRole = extractRoleFromAuth(authData);
-  const dbRole = authoritativeRole === UserRole.CUSTOMER ? 'CUSTOMER' : 'ADMIN';
+  const dbRole = authoritativeRole;
 
   const localUser = await prisma.user.upsert({
     where: { clerkUserId },
