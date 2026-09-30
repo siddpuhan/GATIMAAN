@@ -1,5 +1,7 @@
-import { DemandLevel } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { DemandLevel, TicketStatus } from '@gatimaan/shared';
+import { and, count, desc, eq, gt, gte, isNotNull, isNull, lt, or } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { counterSessions, services, tickets } from '../db/schema.js';
 
 export interface TicketEtaResult {
   aheadCount: number;
@@ -49,20 +51,18 @@ export class EtaService {
     const startOfDay = new Date();
     startOfDay.setUTCHours(0, 0, 0, 0);
 
-    const recentCompleted = await prisma.ticket.findMany({
-      where: {
-        serviceId,
-        status: 'COMPLETED',
-        servedAt: { not: null },
-        completedAt: { not: null, gte: startOfDay },
-      },
-      select: {
-        servedAt: true,
-        completedAt: true,
-      },
-      orderBy: { completedAt: 'desc' },
-      take: limit,
-    });
+    const recentCompleted = await drizzleDb
+      .select({ servedAt: tickets.servedAt, completedAt: tickets.completedAt })
+      .from(tickets)
+      .where(and(
+        eq(tickets.serviceId, serviceId),
+        eq(tickets.status, TicketStatus.COMPLETED),
+        isNotNull(tickets.servedAt),
+        isNotNull(tickets.completedAt),
+        gte(tickets.completedAt, startOfDay),
+      ))
+      .orderBy(desc(tickets.completedAt))
+      .limit(limit);
 
     if (recentCompleted.length === 0) {
       return { recentAvgSeconds: null, sampleCount: 0 };
@@ -172,48 +172,32 @@ export class EtaService {
     const { serviceId, priority, createdAt } = params;
 
     // 1. Fetch service baseline duration
-    const service = await prisma.service.findUnique({
-      where: { id: serviceId },
-      select: { avgDurationMinutes: true },
-    });
+    const [service] = await drizzleDb
+      .select({ avgDurationMinutes: services.avgDurationMinutes })
+      .from(services)
+      .where(eq(services.id, serviceId))
+      .limit(1);
     const baselineMinutes = service?.avgDurationMinutes || 15;
 
     // 2. Fetch active counters count and currently serving tickets for this service
     const [activeCountersCount, servingTickets, recentStats] = await Promise.all([
-      prisma.counterSession.count({
-        where: {
-          isActive: true,
-          endedAt: null,
-        },
-      }),
-      prisma.ticket.findMany({
-        where: {
-          serviceId,
-          status: 'SERVING',
-        },
-        select: {
-          servedAt: true,
-        },
-      }),
+      drizzleDb.select({ value: count() }).from(counterSessions)
+        .where(and(eq(counterSessions.isActive, true), isNull(counterSessions.endedAt)))
+        .then(([row]) => row?.value ?? 0),
+      drizzleDb.select({ servedAt: tickets.servedAt }).from(tickets)
+        .where(and(eq(tickets.serviceId, serviceId), eq(tickets.status, TicketStatus.SERVING))),
       this.getRecentServiceDuration(serviceId),
     ]);
 
     // 3. Compute aheadCount if not provided
     let aheadCount = params.aheadCount;
     if (aheadCount === undefined) {
-      aheadCount = await prisma.ticket.count({
-        where: {
-          serviceId,
-          status: 'WAITING',
-          OR: [
-            { priority: { gt: priority } },
-            {
-              priority,
-              createdAt: { lt: createdAt },
-            },
-          ],
-        },
-      });
+      const [row] = await drizzleDb.select({ value: count() }).from(tickets).where(and(
+        eq(tickets.serviceId, serviceId),
+        eq(tickets.status, TicketStatus.WAITING),
+        or(gt(tickets.priority, priority), and(eq(tickets.priority, priority), lt(tickets.createdAt, createdAt))),
+      ));
+      aheadCount = row?.value ?? 0;
     }
 
     // 4. Determine effective duration
@@ -253,35 +237,29 @@ export class EtaService {
    * Calculates dynamic ETA for the overall service queue (used for newly joining tickets and queue broadcast).
    */
   async calculateServiceEta(serviceId: string): Promise<ServiceEtaResult> {
-    const service = await prisma.service.findUnique({
-      where: { id: serviceId },
-      select: { avgDurationMinutes: true },
-    });
+    const [service] = await drizzleDb
+      .select({ avgDurationMinutes: services.avgDurationMinutes })
+      .from(services)
+      .where(eq(services.id, serviceId))
+      .limit(1);
     const baselineMinutes = service?.avgDurationMinutes || 15;
 
-    const waitingCount = await prisma.ticket.count({
-      where: {
-        serviceId,
-        status: 'WAITING',
-      },
-    });
+    const [waitingRow] = await drizzleDb.select({ value: count() }).from(tickets).where(and(
+      eq(tickets.serviceId, serviceId),
+      eq(tickets.status, TicketStatus.WAITING),
+    ));
+    const waitingCount = waitingRow?.value ?? 0;
 
-    const activeCountersCount = await prisma.counterSession.count({
-      where: {
-        isActive: true,
-        endedAt: null,
-      },
-    });
+    const [counterRow] = await drizzleDb.select({ value: count() }).from(counterSessions).where(and(
+      eq(counterSessions.isActive, true),
+      isNull(counterSessions.endedAt),
+    ));
+    const activeCountersCount = counterRow?.value ?? 0;
 
-    const servingTickets = await prisma.ticket.findMany({
-      where: {
-        serviceId,
-        status: 'SERVING',
-      },
-      select: {
-        servedAt: true,
-      },
-    });
+    const servingTickets = await drizzleDb.select({ servedAt: tickets.servedAt }).from(tickets).where(and(
+      eq(tickets.serviceId, serviceId),
+      eq(tickets.status, TicketStatus.SERVING),
+    ));
 
     const recentStats = await this.getRecentServiceDuration(serviceId);
 

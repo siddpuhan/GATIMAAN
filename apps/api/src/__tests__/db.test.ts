@@ -1,10 +1,10 @@
-import { describe, it, after } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 
-describe('Database & Prisma 7 Connectivity', () => {
+describe('Database & Drizzle Connectivity', () => {
   it('should establish connection and query seeded services', async () => {
-    const services = await prisma.service.findMany({
+    const services = await testDb.service.findMany({
       where: { isActive: true },
       orderBy: { code: 'asc' },
     });
@@ -17,7 +17,7 @@ describe('Database & Prisma 7 Connectivity', () => {
   });
 
   it('should query seeded counters', async () => {
-    const counters = await prisma.counter.findMany({
+    const counters = await testDb.counter.findMany({
       orderBy: { counterNumber: 'asc' },
     });
 
@@ -26,7 +26,7 @@ describe('Database & Prisma 7 Connectivity', () => {
   });
 
   it('should verify device security: key_hash exists and is non-empty', async () => {
-    const devices = await prisma.device.findMany();
+    const devices = await testDb.device.findMany();
 
     assert.ok(devices.length >= 2);
     for (const device of devices) {
@@ -36,7 +36,7 @@ describe('Database & Prisma 7 Connectivity', () => {
   });
 
   it('should query footfall events with idempotency key', async () => {
-    const events = await prisma.footfallEvent.findMany({
+    const events = await testDb.footfallEvent.findMany({
       where: {
         clientEventId: { startsWith: 'seed-event-' },
       },
@@ -48,7 +48,7 @@ describe('Database & Prisma 7 Connectivity', () => {
     assert.equal(events[0].clientEventId, 'seed-event-001');
     assert.equal(events[0].eventType, 'IN');
     assert.ok(events[0].device !== null);
-    assert.equal(events[0].device.deviceId, 'GATE-01');
+    assert.equal(events[0].device?.deviceId, 'GATE-01');
 
     assert.equal(events[1].clientEventId, 'seed-event-002');
     assert.equal(events[1].eventType, 'IN');

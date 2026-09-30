@@ -21,7 +21,7 @@ import { servicesRouter } from '../routes/services.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { initSocketServer, closeSocketServer } from '../realtime/socketServer.js';
 import { eventBus } from '../events/eventBus.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 
 describe('Realtime & Socket.IO Integration Tests', () => {
   const randomSuffix = `${process.pid}_${Date.now()}_${Math.floor(Math.random() * 9000) + 1000}`;
@@ -73,7 +73,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
 
   before(async () => {
     // 1. Seed Service
-    const service = await prisma.service.create({
+    const service = await testDb.service.create({
       data: {
         code: serviceCode,
         name: `Realtime Service ${randomSuffix}`,
@@ -86,7 +86,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     serviceId = service.id;
 
     // 2. Seed Admin User & Counter with active CounterSession
-    const adminUser = await prisma.user.create({
+    const adminUser = await testDb.user.create({
       data: {
         clerkUserId: adminClerkId,
         email: adminEmail,
@@ -96,7 +96,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     });
     adminUserId = adminUser.id;
 
-    const counter = await prisma.counter.create({
+    const counter = await testDb.counter.create({
       data: {
         counterNumber,
         name: `Counter RT ${counterNumber}`,
@@ -105,7 +105,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     });
     counterId = counter.id;
 
-    await prisma.counterSession.create({
+    await testDb.counterSession.create({
       data: {
         counterId,
         userId: adminUserId,
@@ -139,12 +139,12 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     });
 
     // Clean up DB
-    await prisma.ticket.deleteMany({ where: { serviceId } });
-    await prisma.counterSession.deleteMany({ where: { counterId } });
-    await prisma.counter.deleteMany({ where: { id: counterId } });
-    await prisma.service.deleteMany({ where: { id: serviceId } });
-    await prisma.user.deleteMany({ where: { clerkUserId: adminClerkId } });
-    await prisma.user.deleteMany({ where: { clerkUserId: custClerkId } });
+    await testDb.ticket.deleteMany({ where: { serviceId } });
+    await testDb.counterSession.deleteMany({ where: { counterId } });
+    await testDb.counter.deleteMany({ where: { id: counterId } });
+    await testDb.service.deleteMany({ where: { id: serviceId } });
+    await testDb.user.deleteMany({ where: { clerkUserId: adminClerkId } });
+    await testDb.user.deleteMany({ where: { clerkUserId: custClerkId } });
   });
 
   function createClientSocket(): Promise<ClientSocket> {
@@ -535,4 +535,3 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     }
   });
 });
-

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button } from './Button.js';
+import { CheckCircle, Info, SpinnerGap, Warning, X, XCircle, Tray } from '@phosphor-icons/react';
 
 export interface LoadingStateProps {
   message?: string;
@@ -9,11 +10,8 @@ export interface LoadingStateProps {
 export function LoadingState({ message = 'Loading services...', className = '' }: LoadingStateProps) {
   return (
     <div className={`py-12 px-4 text-center space-y-3 ${className}`}>
-      <div
-        className="w-7 h-7 rounded-full border-3 border-slate-900 border-t-transparent animate-spin mx-auto"
-        aria-hidden="true"
-      />
-      <p className="text-xs font-medium text-slate-600">{message}</p>
+      <SpinnerGap size={28} className="mx-auto animate-spin text-[var(--accent)]" aria-hidden="true" />
+      <p className="text-xs font-medium text-[var(--ink-soft)]">{message}</p>
     </div>
   );
 }
@@ -38,10 +36,10 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
-      className={`py-12 px-6 bg-slate-50/75 rounded-2xl border border-dashed border-slate-300 text-center max-w-lg mx-auto space-y-3 ${className}`}
+      className={`mx-auto max-w-lg space-y-3 rounded-2xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-muted)] px-6 py-12 text-center ${className}`}
     >
-      <div className="w-11 h-11 rounded-xl bg-white text-slate-500 border border-slate-200 flex items-center justify-center mx-auto text-xl shadow-2xs">
-        {icon || '📋'}
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-raised)] text-[var(--accent)] shadow-[var(--shadow-small)]">
+        {icon || <Tray size={22} weight="duotone" />}
       </div>
       <div>
         <h4 className="text-sm font-bold text-slate-800">{title}</h4>
@@ -127,11 +125,11 @@ export function AlertBanner({
       role="alert"
       className={`p-3.5 sm:p-4 rounded-xl border text-xs flex items-start gap-3 transition-all ${styles} ${className}`}
     >
-      <span className={`font-bold shrink-0 text-sm ${iconColor}`}>
-        {type === 'success' && '✓'}
-        {type === 'error' && '✕'}
-        {type === 'warning' && '⚠️'}
-        {type === 'info' && 'ℹ️'}
+      <span className={`shrink-0 ${iconColor}`}>
+        {type === 'success' && <CheckCircle size={18} weight="fill" />}
+        {type === 'error' && <XCircle size={18} weight="fill" />}
+        {type === 'warning' && <Warning size={18} weight="fill" />}
+        {type === 'info' && <Info size={18} weight="fill" />}
       </span>
       <div className="flex-1 min-w-0 space-y-0.5">
         {title && <h5 className="font-bold">{title}</h5>}
@@ -144,7 +142,7 @@ export function AlertBanner({
           className="text-current opacity-60 hover:opacity-100 font-bold p-1 rounded transition text-sm leading-none"
           aria-label="Dismiss alert"
         >
-          ✕
+          <X size={15} weight="bold" />
         </button>
       )}
     </div>

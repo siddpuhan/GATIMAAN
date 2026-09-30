@@ -2,12 +2,14 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
-    "rootDir": "./src",
+    "rootDir": ".",
     "outDir": "./dist",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["vite/client", "node"]
+    "types": ["node"]
   },
   "references": [{ "path": "../../packages/shared" }],
-  "include": ["src/**/*"]
+  "include": ["next-env.d.ts", "src/**/*", ".next/types/**/*.ts"]
 }

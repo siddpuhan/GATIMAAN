@@ -5,7 +5,7 @@ import React from 'react';
  * to citizens in plain language. Never color-only: each state pairs an icon,
  * a dot/animation, and an explicit text label.
  *
- * These are presentation primitives ONLY — no socket logic lives here.
+ * These are presentation primitives ONLY - no socket logic lives here.
  * State values are intended to be fed by `useSocketConnection` (see hooks).
  */
 export type LiveState = 'live' | 'updating' | 'reconnecting' | 'offline';
@@ -21,13 +21,13 @@ const LIVE_STATE_CONFIG: Record<
     animate: true,
   },
   updating: {
-    label: 'Updating…',
+    label: 'Updating...',
     dotClass: 'bg-slate-900',
     textClass: 'text-slate-700',
     animate: true,
   },
   reconnecting: {
-    label: 'Reconnecting…',
+    label: 'Reconnecting...',
     dotClass: 'bg-amber-500',
     textClass: 'text-amber-800',
     animate: true,

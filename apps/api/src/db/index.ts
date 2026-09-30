@@ -1,1 +1,2 @@
-export { prisma, connectDb, disconnectDb } from './client.js';
+export { drizzleDb, pool, connectDb, disconnectDb } from './client.js';
+export * from './schema.js';

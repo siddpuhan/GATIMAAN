@@ -6,7 +6,7 @@ import type { BadgeSize } from '../ui/Badge.js';
  * StatusBadge (Phase U1): canonical citizen-facing ticket/queue status display.
  *
  * Maps ONLY real backend states from @gatimaan/shared TicketStatus onto
- * status colors. No invented states. Color is never the only signal —
+ * status colors. No invented states. Color is never the only signal -
  * every badge carries a dot plus an explicit text label.
  *
  *   WAITING    → neutral-navy "Waiting"      (in queue)

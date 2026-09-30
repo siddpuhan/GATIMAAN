@@ -1,34 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { SignedIn, SignedOut, UserButton } from '@clerk/clerk-react';
+import { Show, UserButton } from '@clerk/nextjs';
+import { ArrowRight, List, Ticket, X } from '@phosphor-icons/react';
 import { getActiveTicketId } from '../../lib/ticketStorage.js';
 import { NotificationCenter } from './NotificationCenter.js';
+import { BrandMark } from '../brand/BrandMark.js';
+import { ThemeToggle } from '../theme/ThemeToggle.js';
 
-/**
- * GATIMAAN Citizen Header.
- *
- * Information architecture (Citizen-First):
- *   [Brand Mark + Wordmark] · Home · Services · Dashboard · [My Active Token] · [User Control]
- *
- * Note: Administrative entry points are strictly isolated to the protected /admin
- * URL and never displayed in citizen navigation.
- */
 export function CitizenHeader() {
   const location = useLocation();
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const scrollSentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setActiveTicketId(getActiveTicketId());
     setMobileMenuOpen(false);
   }, [location]);
 
-  const isActivePath = (path: string) => location.pathname === path;
-  const isAdminRoute = location.pathname.startsWith('/admin');
+  useEffect(() => {
+    const sentinel = scrollSentinelRef.current;
+    if (!sentinel) return undefined;
 
-  const linkBase = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer';
-  const linkIdle = `${linkBase} text-slate-700 hover:text-slate-950 hover:bg-slate-100/70`;
-  const linkActive = `${linkBase} text-slate-950 font-bold bg-slate-100 shadow-2xs`;
+    const observer = new IntersectionObserver(([entry]) => {
+      setIsScrolled(!entry.isIntersecting);
+    });
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
 
   const desktopLinks = [
     { to: '/', label: 'Home' },
@@ -36,175 +37,122 @@ export function CitizenHeader() {
   ];
 
   return (
-    <header className="bg-white border-b border-[#C5B9AC]/70 py-3 sm:py-3.5 px-4 sm:px-6 lg:px-8 xl:px-10 shadow-2xs sticky top-0 z-40">
-      <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3 h-10 sm:h-11">
-        <div className="flex items-center gap-4 sm:gap-8 min-w-0">
-          {/* Mobile hamburger disclosure */}
-          {!isAdminRoute && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((open) => !open)}
-              className="md:hidden p-2 -ml-1 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-slate-900 cursor-pointer"
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="citizen-mobile-nav"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-          )}
-
-          {/* Redesigned Civic-Tech Brand Mark & Wordmark */}
-          <Link
-            to="/"
-            className="flex items-center gap-3 text-slate-900 hover:opacity-95 transition group shrink-0"
-            aria-label="GATIMAAN Home"
+    <>
+      <div ref={scrollSentinelRef} aria-hidden="true" className="absolute top-0 h-px w-px" />
+      <header className={`sticky top-0 z-40 ${isScrolled ? 'px-3 pt-3 sm:px-6' : 'bg-[var(--page)]'}`}>
+        <div
+          className={`mx-auto flex h-[72px] max-w-[1180px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 ${
+            isScrolled
+              ? 'border border-[var(--line)] bg-[var(--page)] shadow-[var(--shadow-small)]'
+              : ''
+          }`}
+        >
+        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="grid h-10 w-10 place-items-center text-[var(--ink)] md:hidden"
+            aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="citizen-mobile-nav"
           >
-            {/* Dynamic Civic Queue Logo Mark */}
-            <div className="w-9 h-9 rounded-xl bg-[#0B1730] flex items-center justify-center shadow-xs group-hover:bg-[#162544] transition-colors shrink-0">
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 32 32"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="transition-transform group-hover:scale-105"
-                aria-hidden="true"
-              >
-                {/* Outer queue track forming stylized G */}
-                <path
-                  d="M23 10.5C21.2 8.3 18.5 7 15.5 7C9.7 7 5 11.7 5 17.5C5 23.3 9.7 28 15.5 28C20.8 28 25.1 24.1 25.8 19H15.5"
-                  stroke="white"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {/* Active citizen dispatch node */}
-                <circle cx="24.5" cy="9.5" r="2.8" fill="#0E8F6E" />
-              </svg>
-            </div>
+            {mobileMenuOpen ? <X size={19} weight="bold" /> : <List size={20} weight="bold" />}
+          </button>
 
-            {/* Wordmark & Subtitle */}
-            <div className="flex flex-col min-w-0">
-              <span className="text-base sm:text-lg font-black tracking-tight text-slate-950 leading-none">
-                GATIMAAN
-              </span>
-              <span className="text-[9.5px] sm:text-[10px] text-slate-500 font-semibold tracking-wider uppercase mt-1 leading-none hidden sm:block">
-                MP Online Smart Citizen Queue
-              </span>
-            </div>
+          <Link to="/" className="shrink-0" aria-label="Gatimaan Home">
+            <BrandMark compact />
           </Link>
 
-          {/* Desktop navigation — Citizen IA: Home · Services · My Active Token */}
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-2">
-            {desktopLinks.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={isActivePath(item.to) ? 'page' : undefined}
-                className={isActivePath(item.to) ? linkActive : linkIdle}
-              >
-                {item.label}
-              </Link>
-            ))}
+          <p className="hidden border-l border-[var(--line)] pl-5 text-[11px] font-medium leading-tight text-[var(--ink-soft)] lg:block">
+            Government of Madhya Pradesh <span className="text-[var(--line-strong)]">/</span> मध्य प्रदेश शासन
+          </p>
 
-            {/* My Active Token navigation */}
-            {activeTicketId ? (
-              <Link
-                to={`/ticket/${activeTicketId}`}
-                aria-current={location.pathname.startsWith('/ticket') ? 'page' : undefined}
-                className="ml-1 px-3 py-1.5 bg-emerald-50 text-emerald-900 rounded-lg border border-emerald-300/80 hover:bg-emerald-100 transition inline-flex items-center gap-2 text-xs font-bold shadow-2xs"
-              >
-                <LiveDot />
-                <span>My Active Token</span>
-              </Link>
-            ) : (
-              <Link
-                to="/services"
-                aria-current={location.pathname.startsWith('/ticket') ? 'page' : undefined}
-                className={location.pathname.startsWith('/ticket') ? linkActive : linkIdle}
-              >
-                My Active Token
-              </Link>
-            )}
+          <nav aria-label="Primary" className="hidden items-center gap-1 md:ml-2 md:flex">
+            {desktopLinks.map((item) => {
+              const active = location.pathname === item.to;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-3 py-2 text-sm font-medium transition ${
+                    active
+                      ? 'text-[var(--ink)]'
+                      : 'text-[var(--ink-soft)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+
+            <Link
+              to={activeTicketId ? `/ticket/${activeTicketId}` : '/services'}
+              className={`ml-1 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium transition ${
+                activeTicketId
+                  ? 'text-[var(--positive)]'
+                  : 'text-[var(--ink-soft)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Ticket size={16} weight={activeTicketId ? 'fill' : 'regular'} />
+              My token
+            </Link>
           </nav>
         </div>
 
-        {/* User control & Notifications */}
-        <div className="flex items-center gap-3 shrink-0">
-          <SignedIn>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle compact />
+
+          <Show when="signed-in">
             <NotificationCenter />
-            <UserButton afterSignOutUrl="/" />
-          </SignedIn>
-          <SignedOut>
+            <UserButton />
+          </Show>
+          <Show when="signed-out">
             <Link
               to="/sign-in"
-              className="px-3.5 py-1.5 bg-[#0B1730] hover:bg-[#162544] text-white rounded-lg text-xs font-semibold transition shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#0B1730] focus-visible:ring-offset-2"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--ink)] px-4 text-xs font-semibold text-[var(--page)] transition hover:-translate-y-0.5 active:scale-[0.98]"
             >
-              Sign In
+              Sign in
+              <ArrowRight size={15} weight="bold" />
             </Link>
-          </SignedOut>
+          </Show>
         </div>
       </div>
 
-      {/* Mobile navigation panel (Citizen-only) */}
-      {mobileMenuOpen && (
-        <nav
-          id="citizen-mobile-nav"
-          aria-label="Primary mobile"
-          className="md:hidden pt-3 pb-2 px-2 mt-3 border-t border-slate-100 space-y-1 text-sm font-semibold animate-fade-in"
-        >
-          {desktopLinks.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => setMobileMenuOpen(false)}
-              aria-current={isActivePath(item.to) ? 'page' : undefined}
-              className={`block px-3 py-2 rounded-lg transition ${
-                isActivePath(item.to)
-                  ? 'bg-slate-100 text-slate-950 font-bold'
-                  : 'text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
-
-          {/* Mobile My Active Token link */}
-          <Link
-            to={activeTicketId ? `/ticket/${activeTicketId}` : '/services'}
-            onClick={() => setMobileMenuOpen(false)}
-            className={`block px-3 py-2 rounded-lg font-bold transition ${
-              activeTicketId
-                ? 'bg-[#0B1730] text-white mt-2'
-                : 'text-slate-700 hover:bg-slate-50'
+        {mobileMenuOpen ? (
+          <nav
+            id="citizen-mobile-nav"
+            aria-label="Primary mobile"
+            className={`bg-[var(--page)] p-4 md:hidden ${
+              isScrolled
+                ? 'mx-auto mt-2 max-w-[1180px] border border-[var(--line)] shadow-[var(--shadow-small)]'
+                : 'border-t border-[var(--line)]'
             }`}
           >
-            <span className="inline-flex items-center gap-2">
-              {activeTicketId && <LiveDot onDark />}
-              My Active Token
-            </span>
-          </Link>
-        </nav>
-      )}
-    </header>
-  );
-}
-
-/** Small pulsing availability dot used on the Active Token badge. */
-function LiveDot({ onDark = false }: { onDark?: boolean }) {
-  return (
-    <span
-      className={`w-2 h-2 rounded-full ${onDark ? 'bg-emerald-400' : 'bg-emerald-600'} animate-citizen-pulse`}
-      aria-hidden="true"
-    />
+            <p className="mb-3 text-[11px] font-medium leading-tight text-[var(--ink-soft)]">
+              Government of Madhya Pradesh / मध्य प्रदेश शासन
+            </p>
+            <div className="grid gap-1">
+              {desktopLinks.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+                >
+                  {item.label}
+                </Link>
+              ))}
+              <Link
+                to={activeTicketId ? `/ticket/${activeTicketId}` : '/services'}
+                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+              >
+                <Ticket size={17} />
+                My token
+              </Link>
+            </div>
+          </nav>
+        ) : null}
+      </header>
+    </>
   );
 }

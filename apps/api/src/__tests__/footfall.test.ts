@@ -4,7 +4,7 @@ import express, { Request, Response } from 'express';
 import request from 'supertest';
 import { DeviceType, FootfallEventType, REALTIME_EVENTS, UserRole } from '@gatimaan/shared';
 import { createApp } from '../app.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 import { hashDeviceKey } from '../middleware/deviceAuth.js';
 import { eventBus } from '../events/eventBus.js';
 import { requireAuth, requireRole, syncUserMiddleware } from '../middleware/auth.js';
@@ -27,7 +27,7 @@ describe('Footfall Ingestion & Telemetry Integration Tests', () => {
     eventBus.on(REALTIME_EVENTS.FOOTFALL_UPDATED, realtimeListener);
 
     // Create test gate device
-    const dev = await prisma.device.create({
+    const dev = await testDb.device.create({
       data: {
         deviceId: testDeviceId,
         keyHash: hashDeviceKey(testDeviceKey),
@@ -44,17 +44,17 @@ describe('Footfall Ingestion & Telemetry Integration Tests', () => {
     eventBus.off(REALTIME_EVENTS.FOOTFALL_UPDATED, realtimeListener);
 
     // Clean up test events, snapshots, and devices
-    await prisma.footfallEvent.deleteMany({
+    await testDb.footfallEvent.deleteMany({
       where: { deviceId: deviceDbId },
     });
-    await prisma.footfallSnapshot.deleteMany({
+    await testDb.footfallSnapshot.deleteMany({
       where: {
         timestamp: {
           gte: new Date(Date.now() - 24 * 60 * 60 * 1000),
         },
       },
     });
-    await prisma.device.deleteMany({
+    await testDb.device.deleteMany({
       where: { id: deviceDbId },
     });
   });
@@ -302,4 +302,3 @@ describe('Footfall Ingestion & Telemetry Integration Tests', () => {
     assert.ok(res.body.some((d: { deviceId: string }) => d.deviceId === testDeviceId));
   });
 });
-

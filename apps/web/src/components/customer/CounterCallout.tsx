@@ -23,14 +23,14 @@ export function CounterCallout({
       role="alert"
       className={`rounded-2xl p-5 border transition-all duration-300 ${
         isCalled
-          ? 'bg-amber-50 border-amber-300 text-amber-950 ring-2 ring-amber-400/40 shadow-xs'
-          : 'bg-emerald-50 border-emerald-300 text-emerald-950 shadow-xs'
+          ? 'bg-[var(--surface-muted)] border-[var(--line)] text-[var(--ink)] ring-2 ring-[var(--warning)]/20 shadow-xs'
+          : 'bg-[var(--positive-soft)] border-[var(--line)] text-[var(--ink)] shadow-xs'
       }`}
     >
       <div className="flex items-start gap-4">
         <div
           className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-xl font-black font-mono ${
-            isCalled ? 'bg-amber-600 text-white shadow-xs' : 'bg-emerald-700 text-white shadow-xs'
+            isCalled ? 'bg-[var(--warning)] text-white shadow-xs' : 'bg-[var(--positive)] text-white shadow-xs'
           }`}
         >
           {counterNumber ? `#${counterNumber}` : '!'}
@@ -49,16 +49,16 @@ export function CounterCallout({
             )}
           </div>
 
-          <h3 className="text-lg font-bold text-slate-900">
+          <h3 className="text-lg font-semibold text-[var(--ink)]">
             {counterNumber ? `Proceed to Desk #${counterNumber}` : 'Proceed to Assigned Desk'}
           </h3>
 
           {counterName && (
-            <p className="text-xs text-slate-600">{counterName}</p>
+            <p className="text-xs text-[var(--ink-soft)]">{counterName}</p>
           )}
 
           {isCalled && (
-            <p className="text-xs text-amber-900 font-medium pt-1">
+            <p className="text-xs text-[var(--ink-soft)] font-medium pt-1">
               Please walk over to Desk #{counterNumber || ''} and present your token number to the operator.
             </p>
           )}

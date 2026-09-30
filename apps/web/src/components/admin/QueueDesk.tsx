@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useAuth, useUser } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/nextjs';
 import {
   CounterWithSessionDTO,
   ServiceDTO,
@@ -21,8 +21,9 @@ import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/Card.js';
 import { LoadingState } from '../ui/FeedbackStates.js';
+import { Armchair, Check, Megaphone, Play, X } from '@phosphor-icons/react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 const STORAGE_COUNTER_KEY = 'gatimaan_admin_desk_counter_id';
 const STORAGE_SERVICE_KEY = 'gatimaan_admin_desk_service_id';
 const STORAGE_TICKET_KEY = 'gatimaan_admin_desk_active_ticket_id';
@@ -458,7 +459,7 @@ export function QueueDesk() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1500px] space-y-6">
       {/* Toast Feedback Messages */}
       <div className="fixed top-16 right-6 z-50 max-w-sm w-full space-y-2 pointer-events-none">
         {error && (
@@ -473,7 +474,7 @@ export function QueueDesk() {
               className="text-slate-400 hover:text-slate-700 font-bold ml-1 text-sm leading-none shrink-0"
               aria-label="Close error notification"
             >
-              ✕
+              <X size={15} weight="bold" />
             </button>
           </div>
         )}
@@ -481,7 +482,7 @@ export function QueueDesk() {
         {successMsg && (
           <div className="pointer-events-auto p-3.5 bg-white border border-emerald-200 border-l-4 border-l-emerald-600 rounded-2xl text-xs text-slate-900 shadow-lg flex items-start justify-between gap-3">
             <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold shrink-0">
-              ✓
+              <Check size={14} weight="bold" />
             </span>
             <div className="flex-1 font-medium leading-relaxed">{successMsg}</div>
             <button
@@ -490,17 +491,17 @@ export function QueueDesk() {
               className="text-slate-400 hover:text-slate-700 font-bold ml-1 text-sm leading-none shrink-0"
               aria-label="Close notification"
             >
-              ✕
+              <X size={15} weight="bold" />
             </button>
           </div>
         )}
       </div>
 
-      {/* Operational Cockpit 65/35 Split Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* One continuous operator workstation with a persistent control rail. */}
+      <section className="grid items-stretch gap-px overflow-hidden border border-[var(--line-strong)] bg-[var(--line)] lg:grid-cols-12">
         {/* LEFT ~65% (8 cols): Current Desk / Serving Token Cockpit */}
-        <div className="lg:col-span-8 space-y-5">
-          <div className="p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-6">
+        <div className="space-y-5 bg-[var(--surface-raised)] lg:col-span-8">
+          <div className="space-y-6 p-5 sm:p-7 lg:p-9">
             {/* Cockpit Desk Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
@@ -522,7 +523,7 @@ export function QueueDesk() {
                 {!isSocketConnected && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                    {liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}
+                    {liveState === 'reconnecting' ? 'Reconnecting...' : 'Offline'}
                   </span>
                 )}
                 <Badge variant="success" size="md" dot pulse>
@@ -600,7 +601,7 @@ export function QueueDesk() {
                         disabled={isActionPending}
                         className="font-bold text-sm"
                       >
-                        <span>▶ Start Serving Citizen</span>
+                        <span className="inline-flex items-center gap-2"><Play size={16} weight="fill" />Start serving citizen</span>
                       </Button>
 
                       <Button
@@ -612,7 +613,7 @@ export function QueueDesk() {
                         disabled={isActionPending}
                         className="shrink-0 bg-slate-800 text-rose-300 border-slate-700 hover:bg-rose-900/40 hover:text-white"
                       >
-                        <span>✕ Mark No-Show</span>
+                        <span className="inline-flex items-center gap-2"><X size={16} weight="bold" />Mark no-show</span>
                       </Button>
                     </>
                   )}
@@ -629,7 +630,7 @@ export function QueueDesk() {
                         disabled={isActionPending}
                         className="font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white"
                       >
-                        <span>✓ Complete Service Session</span>
+                        <span className="inline-flex items-center gap-2"><Check size={16} weight="bold" />Complete service</span>
                       </Button>
 
                       <Button
@@ -641,7 +642,7 @@ export function QueueDesk() {
                         disabled={isActionPending}
                         className="shrink-0 bg-slate-800 text-rose-300 border-slate-700 hover:bg-rose-900/40 hover:text-white"
                       >
-                        <span>✕ Cancel / Skip</span>
+                        <span className="inline-flex items-center gap-2"><X size={16} weight="bold" />Cancel or skip</span>
                       </Button>
                     </>
                   )}
@@ -649,9 +650,9 @@ export function QueueDesk() {
               </div>
             ) : (
               /* Idle Desk Cockpit: Ready to Call Next */
-              <div className="p-8 sm:p-10 border-2 border-dashed border-slate-200 rounded-3xl text-center space-y-5 bg-slate-50/50">
-                <div className="w-14 h-14 rounded-2xl bg-slate-900 text-white flex items-center justify-center mx-auto text-2xl font-bold shadow-xs">
-                  🪑
+              <div className="space-y-5 border border-dashed border-[var(--line-strong)] bg-[var(--surface-muted)] p-8 text-center sm:p-12">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center bg-[var(--navy)] text-white">
+                  <Armchair size={26} weight="duotone" />
                 </div>
                 <div className="max-w-md mx-auto space-y-1">
                   <h4 className="text-lg font-bold text-slate-900">Desk Standby · Ready for Next Citizen</h4>
@@ -686,8 +687,7 @@ export function QueueDesk() {
                     disabled={isActionPending || !hasActiveSession}
                     className="px-10 py-4 text-sm sm:text-base font-extrabold shadow-md mx-auto"
                   >
-                    <span>📢 CALL NEXT CITIZEN</span>
-                    <span>→</span>
+                    <span className="inline-flex items-center gap-2"><Megaphone size={18} weight="duotone" />Call next citizen</span>
                   </Button>
                 </div>
               </div>
@@ -696,7 +696,7 @@ export function QueueDesk() {
         </div>
 
         {/* RIGHT ~35% (4 cols): Persistent Telemetry Rail */}
-        <div className="lg:col-span-4 space-y-4">
+        <aside className="space-y-4 bg-[var(--surface-muted)] p-5 sm:p-6 lg:col-span-4">
           {/* Desk Session Controller Card */}
           <Card>
             <CardHeader>
@@ -722,7 +722,7 @@ export function QueueDesk() {
                 >
                   {counters.map((c) => (
                     <option key={c.id} value={c.id}>
-                      Counter #{c.counterNumber} — {c.name}
+                      Counter #{c.counterNumber} - {c.name}
                     </option>
                   ))}
                 </select>
@@ -810,8 +810,8 @@ export function QueueDesk() {
               </div>
             </CardContent>
           </Card>
-        </div>
-      </div>
+        </aside>
+      </section>
     </div>
   );
 }

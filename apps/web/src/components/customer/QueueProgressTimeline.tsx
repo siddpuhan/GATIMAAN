@@ -36,7 +36,7 @@ export function QueueProgressTimeline({ status }: QueueProgressTimelineProps) {
 
   if (isTerminalCancelled) {
     return (
-      <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl text-center text-xs text-slate-600 font-medium">
+      <div className="p-3 bg-[var(--surface-muted)] border border-[var(--line)] rounded-xl text-center text-xs text-[var(--ink-soft)] font-medium">
         Token lifecycle concluded ({status === TicketStatus.CANCELLED ? 'Cancelled' : 'Marked as No-Show'})
       </div>
     );
@@ -46,7 +46,7 @@ export function QueueProgressTimeline({ status }: QueueProgressTimelineProps) {
     <div className="w-full py-2" aria-label="Queue Progress">
       <div className="flex items-center justify-between relative">
         {/* Connecting line */}
-        <div className="absolute top-4 left-6 right-6 h-0.5 bg-slate-200 -z-0" />
+        <div className="absolute top-4 left-6 right-6 h-0.5 bg-[var(--line)] -z-0" />
 
         {STEPS.map((step, idx) => {
           const state = getStepState(idx);
@@ -60,15 +60,15 @@ export function QueueProgressTimeline({ status }: QueueProgressTimelineProps) {
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-300 ${
                   state === 'completed'
-                    ? 'bg-slate-900 text-white shadow-xs'
+                    ? 'bg-[var(--ink)] text-[var(--page)] shadow-xs'
                     : state === 'current'
-                      ? 'bg-slate-900 text-white ring-4 ring-slate-200 shadow-xs'
-                      : 'bg-white border-2 border-slate-300 text-slate-400'
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] ring-4 ring-[var(--accent-soft)] shadow-xs'
+                      : 'bg-[var(--surface-raised)] border-2 border-[var(--line-strong)] text-[var(--ink-soft)]'
                 }`}
               >
                 {state === 'completed' ? (
                   <svg
-                    className="w-4 h-4 text-white"
+                    className="w-4 h-4 text-[var(--page)]"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -86,15 +86,15 @@ export function QueueProgressTimeline({ status }: QueueProgressTimelineProps) {
               <span
                 className={`text-[11px] font-bold mt-2 leading-tight ${
                   state === 'current'
-                    ? 'text-slate-900'
+                    ? 'text-[var(--ink)]'
                     : state === 'completed'
-                      ? 'text-slate-700'
-                      : 'text-slate-400'
+                      ? 'text-[var(--ink-soft)]'
+                      : 'text-[var(--ink-soft)]'
                 }`}
               >
                 {step.label}
               </span>
-              <span className="text-[10px] text-slate-500 hidden sm:block mt-0.5">
+              <span className="text-[10px] text-[var(--ink-soft)] hidden sm:block mt-0.5">
                 {step.description}
               </span>
             </div>

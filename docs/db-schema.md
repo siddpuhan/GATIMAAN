@@ -1,15 +1,19 @@
 # GATIMAAN Database Schema
 
-This document defines the complete canonical PostgreSQL database schema and Prisma 7 data models for GATIMAAN.
+This document defines the complete canonical PostgreSQL database schema and its Drizzle ORM mapping for GATIMAAN.
 
 ---
 
 ## 1. Database Architecture & Engine
 
-- **RDBMS**: PostgreSQL 16+ (Hosted on Supabase)
-- **ORM / Client**: Prisma 7.10.0 with `@prisma/adapter-pg` driver adapter
-- **Configuration**: `prisma.config.ts` (ESM)
-- **Generator**: `prisma-client` with explicit output to `apps/api/src/generated/client`
+- **RDBMS**: PostgreSQL 16+ (hosted on Supabase; unchanged)
+- **ORM / Client**: Drizzle ORM with the existing `pg` connection pool
+- **Schema mapping**: `apps/api/src/db/schema.ts`
+- **Drizzle configuration**: `apps/api/drizzle.config.ts`
+
+The ORM migration does not change the deployed database or move data. Drizzle is
+the sole application ORM. Do not run a generated Drizzle migration against
+Supabase as part of this stack migration without explicit approval.
 
 ---
 

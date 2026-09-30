@@ -13,19 +13,19 @@ interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  navy: 'bg-[#0B1220] text-white border-[#0B1220] font-semibold',
-  success: 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold',
-  warning: 'bg-amber-50 text-amber-900 border-amber-300 font-semibold',
-  destructive: 'bg-rose-50 text-rose-800 border-rose-200 font-semibold',
-  neutral: 'bg-slate-100 text-slate-600 border-slate-200 font-medium',
+  navy: 'bg-[var(--ink)] text-[var(--page)] border-[var(--ink)] font-semibold',
+  success: 'bg-[var(--positive-soft)] text-[var(--positive)] border-[var(--line)] font-semibold',
+  warning: 'bg-[var(--surface-muted)] text-[var(--warning)] border-[var(--line)] font-semibold',
+  destructive: 'bg-[var(--surface-muted)] text-[var(--danger)] border-[var(--line)] font-semibold',
+  neutral: 'bg-[var(--surface-muted)] text-[var(--ink-soft)] border-[var(--line)] font-medium',
 };
 
 const dotClasses: Record<BadgeVariant, string> = {
-  navy: 'bg-white',
-  success: 'bg-emerald-600',
-  warning: 'bg-amber-600',
-  destructive: 'bg-rose-600',
-  neutral: 'bg-slate-400',
+  navy: 'bg-[var(--page)]',
+  success: 'bg-[var(--positive)]',
+  warning: 'bg-[var(--warning)]',
+  destructive: 'bg-[var(--danger)]',
+  neutral: 'bg-[var(--ink-soft)]',
 };
 
 const sizeClasses: Record<BadgeSize, string> = {

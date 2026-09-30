@@ -170,6 +170,6 @@ full-width buttons) rather than shrunken desktop UI.
 
 - Home, Services, Dashboard, and Ticket page designs (U2–U5 scope).
 - Socket.IO server, event names, topics, and payload contracts.
-- All backend APIs, services, Prisma schema, queue/prediction engines.
+- All backend APIs, services, Drizzle schema, queue/prediction engines.
 - Clerk authentication architecture; Admin Portal UI and RBAC.
 - Backend ticket lookup APIs (still used for active-ticket recovery).

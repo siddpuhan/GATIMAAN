@@ -10,7 +10,7 @@ import {
   requireRole,
   syncUserRecord,
 } from '../middleware/auth.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 
 describe('Auth & RBAC Middleware Unit Tests', () => {
   it('should extract UserRole.ADMIN when publicMetadata role is ADMIN', () => {
@@ -169,7 +169,7 @@ describe('Database User Synchronization Integration Tests', () => {
 
   after(async () => {
     // Clean up test user
-    await prisma.user.deleteMany({
+    await testDb.user.deleteMany({
       where: { clerkUserId: testClerkId },
     });
   });
@@ -193,7 +193,7 @@ describe('Database User Synchronization Integration Tests', () => {
     assert.equal(syncedUser.role, UserRole.CUSTOMER);
 
     // Verify in database directly
-    const dbRecord = await prisma.user.findUnique({
+    const dbRecord = await testDb.user.findUnique({
       where: { clerkUserId: testClerkId },
     });
     assert.ok(dbRecord);
@@ -215,7 +215,7 @@ describe('Database User Synchronization Integration Tests', () => {
 
     assert.equal(syncedUser.role, UserRole.OPERATOR);
 
-    const dbRecord = await prisma.user.findUnique({
+    const dbRecord = await testDb.user.findUnique({
       where: { clerkUserId: testClerkId },
     });
     assert.ok(dbRecord);
@@ -236,7 +236,7 @@ describe('Database User Synchronization Integration Tests', () => {
 
     assert.equal(syncedUser.role, UserRole.ADMIN);
 
-    const dbRecord = await prisma.user.findUnique({
+    const dbRecord = await testDb.user.findUnique({
       where: { clerkUserId: testClerkId },
     });
     assert.ok(dbRecord);

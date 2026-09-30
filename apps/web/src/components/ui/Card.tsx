@@ -7,9 +7,9 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export function Card({ variant = 'default', className = '', children, ...props }: CardProps) {
   const variantStyles = {
-    default: 'bg-white rounded-2xl border border-slate-200/80 shadow-2xs',
-    flat: 'bg-slate-50 rounded-2xl border border-slate-200/60 shadow-none',
-    focal: 'bg-slate-900 text-white rounded-3xl border border-slate-800 shadow-sm',
+    default: 'bg-[var(--surface-raised)] rounded-2xl border border-[var(--line)] shadow-[var(--shadow-small)]',
+    flat: 'bg-[var(--surface-muted)] rounded-2xl border border-[var(--line)] shadow-none',
+    focal: 'bg-[var(--navy)] text-white rounded-2xl border border-white/10 shadow-[var(--shadow)]',
   };
 
   return (
@@ -28,7 +28,7 @@ export function CardHeader({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`p-5 sm:p-6 pb-3 sm:pb-4 border-b border-slate-100 ${className}`} {...props}>
+    <div className={`p-5 sm:p-6 pb-3 sm:pb-4 border-b border-[var(--line)] ${className}`} {...props}>
       {children}
     </div>
   );
@@ -41,7 +41,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={`text-base sm:text-lg font-bold text-slate-900 tracking-tight ${className}`}
+      className={`text-base sm:text-lg font-extrabold text-[var(--ink)] tracking-tight ${className}`}
       {...props}
     >
       {children}
@@ -55,7 +55,7 @@ export function CardDescription({
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={`text-xs text-slate-500 mt-0.5 leading-relaxed ${className}`} {...props}>
+    <p className={`text-xs text-[var(--ink-soft)] mt-0.5 leading-relaxed ${className}`} {...props}>
       {children}
     </p>
   );
@@ -80,7 +80,7 @@ export function CardFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`p-4 sm:p-5 bg-slate-50/60 border-t border-slate-100 flex items-center justify-between gap-3 ${className}`}
+      className={`p-4 sm:p-5 bg-[var(--surface-muted)] border-t border-[var(--line)] flex items-center justify-between gap-3 ${className}`}
       {...props}
     >
       {children}

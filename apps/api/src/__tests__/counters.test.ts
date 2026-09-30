@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { countersRouter } from '../routes/counters.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 
 function createAdminApp() {
   const app = express();
@@ -70,18 +70,18 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
   after(async () => {
     if (createdCounterId) {
       // Clean up counter sessions for test counter
-      await prisma.counterSession.deleteMany({
+      await testDb.counterSession.deleteMany({
         where: { counterId: createdCounterId },
       });
 
       // Clean up test counter
-      await prisma.counter.deleteMany({
+      await testDb.counter.deleteMany({
         where: { id: createdCounterId },
       });
     }
 
     // Clean up test users
-    await prisma.user.deleteMany({
+    await testDb.user.deleteMany({
       where: { clerkUserId: { in: ['test_admin_counters', 'test_cust_counters', 'test_operator_counters'] } },
     });
   });
@@ -180,7 +180,7 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
       assert.ok(res.body.session.openedAt);
 
       // Verify in DB directly
-      const sessionInDb = await prisma.counterSession.findUnique({
+      const sessionInDb = await testDb.counterSession.findUnique({
         where: { id: res.body.session.id },
       });
       assert.ok(sessionInDb);
@@ -219,7 +219,7 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
       assert.ok(res.body.session.endedAt);
 
       // Verify in DB
-      const sessionInDb = await prisma.counterSession.findUnique({
+      const sessionInDb = await testDb.counterSession.findUnique({
         where: { id: res.body.session.id },
       });
       assert.ok(sessionInDb);
@@ -266,13 +266,13 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
       assert.equal(openRes.body.session.isActive, true);
 
       // Verify in DB
-      const sessionInDb = await prisma.counterSession.findUnique({
+      const sessionInDb = await testDb.counterSession.findUnique({
         where: { id: openRes.body.session.id },
         include: { user: true },
       });
       assert.ok(sessionInDb);
       assert.equal(sessionInDb.isActive, true);
-      assert.equal(sessionInDb.user.role, 'OPERATOR');
+      assert.equal(sessionInDb.user?.role, 'OPERATOR');
 
       // OPERATOR closes session
       const closeRes = await request(operatorApp).post(`/api/counters/${createdCounterId}/close`);

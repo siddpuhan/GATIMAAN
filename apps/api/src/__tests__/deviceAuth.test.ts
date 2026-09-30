@@ -2,7 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 import { hashDeviceKey } from '../middleware/deviceAuth.js';
 
 describe('IoT Device Authentication Integration Tests', () => {
@@ -18,7 +18,7 @@ describe('IoT Device Authentication Integration Tests', () => {
 
   before(async () => {
     // Create active test device
-    const activeDev = await prisma.device.create({
+    const activeDev = await testDb.device.create({
       data: {
         deviceId: testDeviceId,
         keyHash: hashDeviceKey(testDeviceKey),
@@ -31,7 +31,7 @@ describe('IoT Device Authentication Integration Tests', () => {
     activeDeviceDbId = activeDev.id;
 
     // Create deactivated test device
-    const deactDev = await prisma.device.create({
+    const deactDev = await testDb.device.create({
       data: {
         deviceId: deactDeviceId,
         keyHash: hashDeviceKey(deactDeviceKey),
@@ -46,12 +46,12 @@ describe('IoT Device Authentication Integration Tests', () => {
 
   after(async () => {
     // Cleanup created events and devices
-    await prisma.footfallEvent.deleteMany({
+    await testDb.footfallEvent.deleteMany({
       where: {
         deviceId: { in: [activeDeviceDbId, deactDeviceDbId] },
       },
     });
-    await prisma.device.deleteMany({
+    await testDb.device.deleteMany({
       where: {
         id: { in: [activeDeviceDbId, deactDeviceDbId] },
       },
@@ -143,7 +143,7 @@ describe('IoT Device Authentication Integration Tests', () => {
     assert.equal(res.body.clientEventId, clientEventId);
 
     // Verify lastSeenAt was updated in the DB
-    const devRecord = await prisma.device.findUnique({
+    const devRecord = await testDb.device.findUnique({
       where: { id: activeDeviceDbId },
     });
     assert.ok(devRecord?.lastSeenAt);

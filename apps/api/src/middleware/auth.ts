@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { UserRole, AuthUser } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { eq } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { users } from '../db/schema.js';
 
 // Extend Express Request interface to include authenticated user context
 /* eslint-disable @typescript-eslint/no-namespace */
@@ -142,13 +144,9 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
 
   const authoritativeRole = extractRoleFromAuth(authData);
 
-  const localUser = await prisma.$transaction(async (tx) => {
-    const byClerkId = await tx.user.findUnique({
-      where: { clerkUserId },
-    });
-    const byEmail = await tx.user.findUnique({
-      where: { email },
-    });
+  const localUser = await drizzleDb.transaction(async (tx) => {
+    const [byClerkId] = await tx.select().from(users).where(eq(users.clerkUserId, clerkUserId)).limit(1);
+    const [byEmail] = await tx.select().from(users).where(eq(users.email, email)).limit(1);
 
     // Do not overwrite another Clerk identity with this email.
     if (byEmail && byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) {
@@ -156,30 +154,36 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
     }
 
     if (byClerkId) {
-      return tx.user.update({
-        where: { id: byClerkId.id },
-        data: { email, name, role: authoritativeRole },
-      });
+      const [updated] = await tx
+        .update(users)
+        .set({ email, name, role: authoritativeRole, updatedAt: new Date() })
+        .where(eq(users.id, byClerkId.id))
+        .returning();
+      return updated;
     }
 
     if (byEmail) {
-      return tx.user.update({
-        where: { id: byEmail.id },
-        data: { clerkUserId, name, role: authoritativeRole },
-      });
+      const [updated] = await tx
+        .update(users)
+        .set({ clerkUserId, name, role: authoritativeRole, updatedAt: new Date() })
+        .where(eq(users.id, byEmail.id))
+        .returning();
+      return updated;
     }
 
-    return tx.user.create({
-      data: {
+    const now = new Date();
+    const [created] = await tx
+      .insert(users)
+      .values({
         clerkUserId,
         email,
         name,
         role: authoritativeRole,
-      },
-    });
-  }, {
-    maxWait: 10000,
-    timeout: 15000,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    return created;
   });
 
   return {
@@ -219,4 +223,3 @@ export async function syncUserMiddleware(
     });
   }
 }
-

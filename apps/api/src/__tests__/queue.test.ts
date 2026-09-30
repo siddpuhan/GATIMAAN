@@ -6,7 +6,7 @@ import { createApp } from '../app.js';
 import { ticketsRouter } from '../routes/tickets.js';
 import { countersRouter } from '../routes/counters.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 
 describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
   const randomSuffix = Math.floor(Math.random() * 9000) + 1000;
@@ -92,7 +92,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
   before(async () => {
     // 1. Create active test service
-    const activeSvc = await prisma.service.create({
+    const activeSvc = await testDb.service.create({
       data: {
         code: activeServiceCode,
         name: `Active Test Queue Service ${randomSuffix}`,
@@ -105,7 +105,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     activeServiceId = activeSvc.id;
 
     // 2. Create inactive test service
-    const inactSvc = await prisma.service.create({
+    const inactSvc = await testDb.service.create({
       data: {
         code: inactiveServiceCode,
         name: `Inactive Test Queue Service ${randomSuffix}`,
@@ -118,7 +118,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     inactiveServiceId = inactSvc.id;
 
     // 3. Create test counters
-    const c1 = await prisma.counter.create({
+    const c1 = await testDb.counter.create({
       data: {
         counterNumber: counterNumber1,
         name: `Queue Desk 1 - ${randomSuffix}`,
@@ -127,7 +127,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
     counterId1 = c1.id;
 
-    const c2 = await prisma.counter.create({
+    const c2 = await testDb.counter.create({
       data: {
         counterNumber: counterNumber2,
         name: `Queue Desk 2 - ${randomSuffix}`,
@@ -137,7 +137,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     counterId2 = c2.id;
 
     // 4. Ensure admin users exist in local DB
-    const adminUser1 = await prisma.user.upsert({
+    const adminUser1 = await testDb.user.upsert({
       where: { clerkUserId: adminClerkId1 },
       update: { role: 'ADMIN', email: adminEmail1 },
       create: {
@@ -149,7 +149,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
     adminUserId1 = adminUser1.id;
 
-    const adminUser2 = await prisma.user.upsert({
+    const adminUser2 = await testDb.user.upsert({
       where: { clerkUserId: adminClerkId2 },
       update: { role: 'ADMIN', email: adminEmail2 },
       create: {
@@ -256,7 +256,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
     before(async () => {
       // Clear tickets for clean position calculation
-      await prisma.ticket.deleteMany({
+      await testDb.ticket.deleteMany({
         where: { serviceId: activeServiceId },
       });
 
@@ -324,7 +324,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
     it('should reject call-next if target counter is inactive', async () => {
       // Mark counter 1 as inactive
-      await prisma.counter.update({
+      await testDb.counter.update({
         where: { id: counterId1 },
         data: { isActive: false },
       });
@@ -339,7 +339,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       assert.ok(res.body.message.includes('is inactive'));
 
       // Restore counter 1 active status
-      await prisma.counter.update({
+      await testDb.counter.update({
         where: { id: counterId1 },
         data: { isActive: true },
       });
@@ -351,12 +351,12 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
     before(async () => {
       // Clear tickets
-      await prisma.ticket.deleteMany({
+      await testDb.ticket.deleteMany({
         where: { serviceId: activeServiceId },
       });
 
       // Open counter session for Operator 1 on Counter 1
-      await prisma.counterSession.create({
+      await testDb.counterSession.create({
         data: {
           counterId: counterId1,
           userId: adminUserId1,
@@ -422,7 +422,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
     it('should reject wrong counter from serving/completing ticket', async () => {
       // Open session on Counter 2 for Operator 2
-      await prisma.counterSession.create({
+      await testDb.counterSession.create({
         data: {
           counterId: counterId2,
           userId: adminUserId2,
@@ -583,7 +583,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       const customerApp = createCustomerApp();
 
       // Clear tickets
-      await prisma.ticket.deleteMany({
+      await testDb.ticket.deleteMany({
         where: { serviceId: activeServiceId },
       });
 
@@ -626,8 +626,8 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       const customerApp = createCustomerApp();
 
       // 1. Clear existing tickets and sessions on Counter 2
-      await prisma.ticket.deleteMany({ where: { serviceId: activeServiceId } });
-      await prisma.counterSession.deleteMany({ where: { counterId: counterId2 } });
+      await testDb.ticket.deleteMany({ where: { serviceId: activeServiceId } });
+      await testDb.counterSession.deleteMany({ where: { counterId: counterId2 } });
 
       // 2. OPERATOR opens Counter 2 session via API
       const openRes = await request(operatorApp)
@@ -693,7 +693,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
 
   after(async () => {
     // Clean up test tickets, counter sessions, counters, and services
-    await prisma.ticket.deleteMany({
+    await testDb.ticket.deleteMany({
       where: {
         OR: [
           { serviceId: activeServiceId },
@@ -703,22 +703,22 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
         ],
       },
     });
-    await prisma.counterSession.deleteMany({
+    await testDb.counterSession.deleteMany({
       where: {
         OR: [{ counterId: counterId1 }, { counterId: counterId2 }],
       },
     });
-    await prisma.counter.deleteMany({
+    await testDb.counter.deleteMany({
       where: {
         id: { in: [counterId1, counterId2] },
       },
     });
-    await prisma.service.deleteMany({
+    await testDb.service.deleteMany({
       where: {
         id: { in: [activeServiceId, inactiveServiceId] },
       },
     });
-    await prisma.user.deleteMany({
+    await testDb.user.deleteMany({
       where: {
         clerkUserId: { in: [adminClerkId1, adminClerkId2, operatorClerkId, custClerkId] },
       },

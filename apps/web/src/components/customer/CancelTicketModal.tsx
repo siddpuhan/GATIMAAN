@@ -47,20 +47,20 @@ export function CancelTicketModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-2xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--navy)]/60 p-4 backdrop-blur-2xs"
     >
-      <div className="bg-white rounded-3xl border border-slate-200 max-w-sm w-full p-6 shadow-xl space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto text-xl font-bold">
+      <div className="bg-[var(--surface-raised)] rounded-2xl border border-[var(--line)] max-w-sm w-full p-6 shadow-[var(--shadow)] space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-[var(--surface-muted)] text-[var(--danger)] flex items-center justify-center mx-auto text-xl font-semibold">
           !
         </div>
 
         <div className="text-center space-y-1">
-          <h3 id="modal-title" className="text-base font-bold text-slate-900">
+          <h3 id="modal-title" className="text-base font-semibold text-[var(--ink)]">
             Cancel Queue Token?
           </h3>
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-xs text-[var(--ink-soft)] leading-relaxed">
             Are you sure you want to release Token{' '}
-            <strong className="font-mono text-slate-900 font-bold">{ticketNumber}</strong>?
+            <strong className="font-mono text-[var(--ink)] font-semibold">{ticketNumber}</strong>?
             You will lose your current position in the live queue.
           </p>
         </div>

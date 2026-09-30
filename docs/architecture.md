@@ -13,9 +13,9 @@ GATIMAAN follows a clean modular monolith architecture designed for simplicity, 
 ```
 +-------------------------------------------------------------+
 |                      Client Layer                           |
-|  - Citizen Mobile Web App (React + Vite + Tailwind v4)      |
-|  - Operator Counter Dashboard (React + Vite + Tailwind v4)  |
-|  - Admin & Analytics Portal (React + Vite + Tailwind v4)    |
+|  - Citizen Mobile Web App (Next.js + React + Tailwind v4)   |
+|  - Operator Counter Dashboard (Next.js + React)             |
+|  - Admin & Analytics Portal (Next.js + React)               |
 +------------------------------+------------------------------+
                                |
                                | HTTP REST / WebSockets (Socket.IO)
@@ -31,7 +31,7 @@ GATIMAAN follows a clean modular monolith architecture designed for simplicity, 
 |  - In-Process Event Bus (Domain Event Decoupling)           |
 +------------------------------+------------------------------+
                                |
-                               | SQL (Prisma 7 + Driver Adapter)
+                               | SQL (Drizzle ORM + pg pool)
                                v
 +-------------------------------------------------------------+
 |             PostgreSQL Database (Supabase)                  |
@@ -53,11 +53,11 @@ GATIMAAN follows a clean modular monolith architecture designed for simplicity, 
 | :---------------- | :------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Monorepo**      | npm workspaces                   | Native Node.js monorepo tooling without extra orchestrator overhead.                                                                                      |
 | **Language**      | TypeScript (Strict)              | End-to-end type safety across shared schemas, API, and web frontend.                                                                                      |
-| **Frontend Web**  | React 18+ / Vite                 | Fast build times, responsive client-side SPA.                                                                                                             |
+| **Frontend Web**  | Next.js 16 / React 19            | App Router frontend with the existing screens preserved during migration.                                                                                 |
 | **Styling**       | Tailwind CSS v4                  | CSS-first configuration `@import "tailwindcss";`, modern design tokens.                                                                                   |
 | **Backend API**   | Node.js / Express                | Robust, standard HTTP API server with modular route/service layers.                                                                                       |
 | **Realtime**      | Socket.IO                        | Bi-directional low-latency queue status updates and counter calling broadcasts.                                                                           |
-| **Database ORM**  | PostgreSQL (Supabase) + Prisma 7 | Single PostgreSQL architecture across dev and deployment via DATABASE_URL; accessed via Prisma 7 driver adapter (@prisma/adapter-pg).                     |
+| **Database ORM**  | PostgreSQL (Supabase) + Drizzle  | Existing Supabase database accessed through Drizzle ORM and the `pg` connection pool.                                                                     |
 | **Hardware Gate** | ESP32 (C++/Arduino)              | Embedded Wi-Fi/HTTPS hardware controller for gate scanning & actuation.                                                                                   |
 | **Prediction**    | Pure TypeScript                  | Statistical & rule-based calculations (`predictNextHourFootfall`, `estimateWaitSeconds`, `demandLevel`, `recommendation`), zero external ML dependencies. |
 | **Auth**          | Clerk                            | Managed authentication & role management (Admin, Operator, Citizen).                                                                                      |
@@ -67,6 +67,6 @@ GATIMAAN follows a clean modular monolith architecture designed for simplicity, 
 ## 3. Core Architectural Principles
 
 - **Modular Monolith**: All backend services reside in a single deployable process, modularized by domain.
-- **Layer Separation**: Route handlers validate transport input; services execute business logic; Prisma handles persistence.
+- **Layer Separation**: Route handlers validate transport input; services execute business logic; Drizzle handles persistence.
 - **Event-Driven Decoupling**: In-process event bus enables decoupled asynchronous side-effects between modules.
 - **Shared Code Single Source of Truth**: All shared types, DTOs, and schemas are defined in `packages/shared`.
