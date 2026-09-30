@@ -316,6 +316,51 @@ export class QueueService {
     };
   }
 
+  private async ensureActiveCounterSession(
+    tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+    counterId: string,
+    operatorUserId: string
+  ) {
+    const counter = await tx.counter.findUnique({
+      where: { id: counterId },
+    });
+
+    if (!counter) {
+      throw new NotFoundError(`Counter with ID '${counterId}' not found`);
+    }
+
+    if (!counter.isActive) {
+      throw new BadRequestError(`Counter '${counter.name}' is inactive`);
+    }
+
+    let activeSession = await tx.counterSession.findFirst({
+      where: {
+        counterId,
+        isActive: true,
+        endedAt: null,
+      },
+      include: {
+        counter: true,
+      },
+    });
+
+    if (!activeSession) {
+      activeSession = await tx.counterSession.create({
+        data: {
+          counterId,
+          userId: operatorUserId,
+          openedAt: new Date(),
+          isActive: true,
+        },
+        include: {
+          counter: true,
+        },
+      });
+    }
+
+    return activeSession;
+  }
+
   /**
    * Concurrency-safe "Call Next" operation using SELECT ... FOR UPDATE SKIP LOCKED.
    * Atomically acquires the next waiting ticket and assigns it to the operator's active counter.
@@ -327,30 +372,12 @@ export class QueueService {
   ): Promise<TicketDTO | null> {
     const ticket = await prisma.$transaction(
       async (tx) => {
-        // 1. Verify operator has an active CounterSession on this counter
-        const activeSession = await tx.counterSession.findFirst({
-          where: {
-            counterId,
-            userId: operatorUserId,
-            isActive: true,
-            endedAt: null,
-          },
-          include: {
-            counter: true,
-          },
-        });
-
-        if (!activeSession) {
-          throw new ConflictError(
-            `Operator does not have an active session on Counter '${counterId}'`
-          );
-        }
-
-        if (!activeSession.counter.isActive) {
-          throw new BadRequestError(
-            `Counter '${activeSession.counter.name}' is inactive`
-          );
-        }
+        // 1. Ensure counter is active and has an operational CounterSession
+        const activeSession = await this.ensureActiveCounterSession(
+          tx,
+          counterId,
+          operatorUserId
+        );
 
         // 2. Ensure counter does not already have an unfinished ticket (CALLED or SERVING)
         const unfinishedTicket = await tx.ticket.findFirst({
@@ -466,21 +493,12 @@ export class QueueService {
   ): Promise<TicketDTO> {
     const ticket = await prisma.$transaction(
       async (tx) => {
-        // 1. Verify operator has active CounterSession on this counter
-        const activeSession = await tx.counterSession.findFirst({
-          where: {
-            counterId,
-            userId: operatorUserId,
-            isActive: true,
-            endedAt: null,
-          },
-        });
-
-        if (!activeSession) {
-          throw new ConflictError(
-            `Operator does not have an active session on Counter '${counterId}'`
-          );
-        }
+        // 1. Ensure counter is active and has an operational CounterSession
+        await this.ensureActiveCounterSession(
+          tx,
+          counterId,
+          operatorUserId
+        );
 
         // 2. Lock ticket and verify ownership and state
         const tickets = await tx.$queryRaw<
@@ -589,21 +607,12 @@ export class QueueService {
   ): Promise<TicketDTO> {
     const ticket = await prisma.$transaction(
       async (tx) => {
-        // 1. Verify operator has active CounterSession on this counter
-        const activeSession = await tx.counterSession.findFirst({
-          where: {
-            counterId,
-            userId: operatorUserId,
-            isActive: true,
-            endedAt: null,
-          },
-        });
-
-        if (!activeSession) {
-          throw new ConflictError(
-            `Operator does not have an active session on Counter '${counterId}'`
-          );
-        }
+        // 1. Ensure counter is active and has an operational CounterSession
+        await this.ensureActiveCounterSession(
+          tx,
+          counterId,
+          operatorUserId
+        );
 
         // 2. Lock ticket and verify ownership and state
         const tickets = await tx.$queryRaw<
@@ -697,21 +706,12 @@ export class QueueService {
   ): Promise<TicketDTO> {
     const ticket = await prisma.$transaction(
       async (tx) => {
-        // 1. Verify operator has active CounterSession on this counter
-        const activeSession = await tx.counterSession.findFirst({
-          where: {
-            counterId,
-            userId: operatorUserId,
-            isActive: true,
-            endedAt: null,
-          },
-        });
-
-        if (!activeSession) {
-          throw new ConflictError(
-            `Operator does not have an active session on Counter '${counterId}'`
-          );
-        }
+        // 1. Ensure counter is active and has an operational CounterSession
+        await this.ensureActiveCounterSession(
+          tx,
+          counterId,
+          operatorUserId
+        );
 
         // 2. Lock ticket and verify ownership and state
         const tickets = await tx.$queryRaw<

@@ -156,6 +156,7 @@ export interface CounterSessionDTO {
     id: string;
     name: string | null;
     email: string;
+    clerkUserId?: string | null;
   };
 }
 
@@ -369,6 +370,18 @@ export interface FootfallEventDTO {
   occurredAt: Date | string;
   metadata: Record<string, unknown> | null;
   createdAt: Date | string;
+}
+
+export interface FootfallEventWithDeviceDTO extends FootfallEventDTO {
+  device?: {
+    id: string;
+    deviceId: string;
+    name: string;
+    location: string | null;
+    deviceType: DeviceType;
+    isActive: boolean;
+    lastSeenAt: Date | string | null;
+  } | null;
 }
 
 export interface FootfallSnapshotDTO {

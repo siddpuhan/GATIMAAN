@@ -20,6 +20,7 @@ export class CountersService {
                 id: true,
                 name: true,
                 email: true,
+                clerkUserId: true,
               },
             },
           },
@@ -68,6 +69,7 @@ export class CountersService {
                 id: true,
                 name: true,
                 email: true,
+                clerkUserId: true,
               },
             },
           },
@@ -202,10 +204,20 @@ export class CountersService {
           isActive: true,
           endedAt: null,
         },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              clerkUserId: true,
+            },
+          },
+        },
       });
 
       if (activeSession) {
-        throw new ConflictError(`Counter '${counter.name}' already has an active open session`);
+        throw new ConflictError(`Counter '${counter.name}' already has an active session`);
       }
 
       const newSession = await tx.counterSession.create({
@@ -222,6 +234,7 @@ export class CountersService {
               id: true,
               name: true,
               email: true,
+              clerkUserId: true,
             },
           },
         },
@@ -263,6 +276,7 @@ export class CountersService {
               id: true,
               name: true,
               email: true,
+              clerkUserId: true,
             },
           },
         },
@@ -284,6 +298,7 @@ export class CountersService {
               id: true,
               name: true,
               email: true,
+              clerkUserId: true,
             },
           },
         },

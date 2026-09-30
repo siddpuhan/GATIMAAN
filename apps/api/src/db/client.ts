@@ -12,17 +12,20 @@ declare global {
 
 let pool: pg.Pool;
 
+const isLocal = connectionString?.includes('localhost') || connectionString?.includes('127.0.0.1');
+
 if (globalThis.__pgPool) {
   pool = globalThis.__pgPool;
 } else {
   pool = new pg.Pool({
     connectionString,
-    max: Number(process.env.DB_POOL_MAX ?? 5),
-    idleTimeoutMillis: 10000,
+    max: Number(process.env.DB_POOL_MAX ?? 10),
+    idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 30000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
     allowExitOnIdle: false,
+    ssl: isLocal ? undefined : { rejectUnauthorized: false },
   });
 
   pool.on('error', (err) => {
@@ -35,15 +38,51 @@ if (globalThis.__pgPool) {
   }
 }
 
+function createPrismaClient(): PrismaClient {
+  const adapter = new PrismaPg(pool);
+  const baseClient = new PrismaClient({
+    adapter,
+  });
+
+  return baseClient.$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ args, query }) {
+          let attempts = 3;
+          while (attempts > 0) {
+            try {
+              return await query(args);
+            } catch (err: unknown) {
+              const errorMessage = err instanceof Error ? err.message : String(err);
+              const isTransientConnError =
+                errorMessage.includes('Connection terminated unexpectedly') ||
+                errorMessage.includes('Connection terminated due to connection timeout') ||
+                errorMessage.includes('timeout exceeded when trying to connect') ||
+                errorMessage.includes('terminating connection due to administrator command') ||
+                errorMessage.includes('closed unexpectedly') ||
+                errorMessage.includes('socket hang up') ||
+                errorMessage.includes('ECONNRESET');
+
+              if (isTransientConnError && attempts > 1) {
+                attempts--;
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                continue;
+              }
+              throw err;
+            }
+          }
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+}
+
 let prisma: PrismaClient;
 
 if (globalThis.__prismaClient) {
   prisma = globalThis.__prismaClient;
 } else {
-  const adapter = new PrismaPg(pool);
-  prisma = new PrismaClient({
-    adapter,
-  });
+  prisma = createPrismaClient();
 
   if (process.env.NODE_ENV !== 'production') {
     globalThis.__prismaClient = prisma;

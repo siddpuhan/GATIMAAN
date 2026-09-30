@@ -1,6 +1,8 @@
 import {
   DeviceDTO,
+  DeviceType,
   FootfallEventType,
+  FootfallEventWithDeviceDTO,
   IngestFootfallInput,
   IngestFootfallResponseDTO,
   BatchIngestFootfallInput,
@@ -111,7 +113,14 @@ export class FootfallService {
       throw err;
     }
 
-    // 3. Compute live occupancy and emit realtime update
+    // 3. Compile hourly snapshot bucket for this event
+    try {
+      await this.generateSnapshot(occurredAt);
+    } catch {
+      // Non-blocking snapshot update
+    }
+
+    // 4. Compute live occupancy and emit realtime update
     const currentOccupancy = await this.getCurrentOccupancy();
 
     if (input.eventType === FootfallEventType.IN || input.eventType === FootfallEventType.OUT) {
@@ -191,6 +200,12 @@ export class FootfallService {
 
     // If new physical footfall events were inserted, broadcast the updated state
     if (inserted > 0 && lastInsertedEventType) {
+      try {
+        await this.generateSnapshot(lastOccurredAt);
+      } catch {
+        // Non-blocking snapshot update
+      }
+
       eventBus.emit(REALTIME_EVENTS.FOOTFALL_UPDATED, {
         eventType: lastInsertedEventType,
         gateId: device.deviceId,
@@ -331,6 +346,15 @@ export class FootfallService {
    * Lists historical footfall snapshots.
    */
   async listSnapshots(dateStr?: string): Promise<FootfallSnapshotDTO[]> {
+    // Compile current hour snapshot if querying current/today telemetry
+    try {
+      if (!dateStr) {
+        await this.generateSnapshot(new Date());
+      }
+    } catch {
+      // Non-blocking compilation
+    }
+
     let whereClause = {};
 
     if (dateStr) {
@@ -361,6 +385,72 @@ export class FootfallService {
       createdAt: s.createdAt,
     }));
   }
+
+  /**
+   * Lists recent live footfall events with associated device details.
+   */
+  async listRecentEvents(limit = 20): Promise<FootfallEventWithDeviceDTO[]> {
+    const events = await prisma.footfallEvent.findMany({
+      take: limit,
+      orderBy: { occurredAt: 'desc' },
+      include: {
+        device: {
+          select: {
+            id: true,
+            deviceId: true,
+            name: true,
+            location: true,
+            deviceType: true,
+            isActive: true,
+            lastSeenAt: true,
+          },
+        },
+      },
+    });
+
+    return events.map((e) => ({
+      id: e.id,
+      deviceId: e.deviceId,
+      clientEventId: e.clientEventId,
+      eventType: e.eventType as FootfallEventType,
+      occurredAt: e.occurredAt,
+      metadata: e.metadata as Record<string, unknown> | null,
+      createdAt: e.createdAt,
+      device: e.device
+        ? {
+            id: e.device.id,
+            deviceId: e.device.deviceId,
+            name: e.device.name,
+            location: e.device.location,
+            deviceType: e.device.deviceType as DeviceType,
+            isActive: e.device.isActive,
+            lastSeenAt: e.device.lastSeenAt,
+          }
+        : null,
+    }));
+  }
+
+  /**
+   * Lists registered IoT devices and their current operational status.
+   */
+  async listDevices(): Promise<DeviceDTO[]> {
+    const devices = await prisma.device.findMany({
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return devices.map((d) => ({
+      id: d.id,
+      deviceId: d.deviceId,
+      deviceType: d.deviceType as DeviceType,
+      name: d.name,
+      location: d.location,
+      isActive: d.isActive,
+      lastSeenAt: d.lastSeenAt,
+      createdAt: d.createdAt,
+      updatedAt: d.updatedAt,
+    }));
+  }
 }
 
 export const footfallService = new FootfallService();
+

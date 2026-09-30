@@ -50,3 +50,9 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 data/
+
+# AI Agent & Editor cache
+.agents/
+.claude/
+.windsurf/
+skills-lock.json

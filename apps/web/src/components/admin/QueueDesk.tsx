@@ -9,7 +9,6 @@ import {
   QueueUpdatedPayload,
   TicketUpdatedPayload,
   ServiceUpdatedPayload,
-  CounterSessionDTO,
 } from '@gatimaan/shared';
 import {
   useQueueSubscription,
@@ -138,9 +137,11 @@ export function QueueDesk() {
           }
           const userSessionCounter = countersData.find(
             (c) =>
-              c.currentSession &&
-              (c.currentSession.userId === user?.id ||
-                c.currentSession.user?.email === user?.primaryEmailAddress?.emailAddress)
+              c.currentSession?.isActive &&
+              (c.currentSession.user?.clerkUserId === user?.id ||
+                c.currentSession.userId === user?.id ||
+                (user?.primaryEmailAddress?.emailAddress &&
+                  c.currentSession.user?.email === user.primaryEmailAddress.emailAddress))
           );
           if (userSessionCounter) {
             sessionStorage.setItem(STORAGE_COUNTER_KEY, userSessionCounter.id);
@@ -207,8 +208,8 @@ export function QueueDesk() {
     return services.find((s) => s.id === selectedServiceId) || null;
   }, [services, selectedServiceId]);
 
-  // Check if selected counter has an active session
-  const hasActiveSession = Boolean(selectedCounter?.currentSession?.isActive);
+  // Operational desk status: ready for ADMIN immediate operation
+  const hasActiveSession = Boolean(selectedCounter ? selectedCounter.isActive : true);
 
   // 3. Realtime Queue Updates
   const handleQueueUpdated = useCallback((payload: QueueUpdatedPayload) => {
@@ -302,80 +303,6 @@ export function QueueDesk() {
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
   }, [activeTicket]);
-
-  // Desk Action Handlers
-  const handleOpenDesk = async () => {
-    if (!selectedCounterId) return;
-    try {
-      setIsActionPending(true);
-      setActionType('openDesk');
-      setError(null);
-      setSuccessMsg(null);
-
-      const token = await getToken();
-      const res = await fetch(`${API_BASE}/api/counters/${selectedCounterId}/open`, {
-        method: 'POST',
-        headers: {
-          Authorization: token ? `Bearer ${token}` : '',
-        },
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'Failed to open desk session');
-      }
-
-      const data: { session: CounterSessionDTO } = await res.json();
-      setCounters((prev) =>
-        prev.map((c) =>
-          c.id === selectedCounterId ? { ...c, currentSession: data.session } : c
-        )
-      );
-      setSuccessMsg(`Counter #${selectedCounter?.counterNumber} desk shift is now OPEN`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error opening desk');
-    } finally {
-      setIsActionPending(false);
-      setActionType(null);
-    }
-  };
-
-  const handleCloseDesk = async () => {
-    if (!selectedCounterId) return;
-    try {
-      setIsActionPending(true);
-      setActionType('closeDesk');
-      setError(null);
-      setSuccessMsg(null);
-
-      const token = await getToken();
-      const res = await fetch(`${API_BASE}/api/counters/${selectedCounterId}/close`, {
-        method: 'POST',
-        headers: {
-          Authorization: token ? `Bearer ${token}` : '',
-        },
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'Failed to close desk session');
-      }
-
-      setCounters((prev) =>
-        prev.map((c) =>
-          c.id === selectedCounterId ? { ...c, currentSession: null } : c
-        )
-      );
-      setActiveTicket(null);
-      sessionStorage.removeItem(STORAGE_TICKET_KEY);
-      setSuccessMsg(`Counter #${selectedCounter?.counterNumber} desk shift closed`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error closing desk');
-    } finally {
-      setIsActionPending(false);
-      setActionType(null);
-    }
-  };
 
   const handleCallNext = async () => {
     if (!selectedCounterId) return;
@@ -598,36 +525,11 @@ export function QueueDesk() {
                     {liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}
                   </span>
                 )}
-                {hasActiveSession ? (
-                  <Badge variant="success" size="md" dot pulse>
-                    Shift Active
-                  </Badge>
-                ) : (
-                  <Badge variant="neutral" size="md">
-                    Shift Closed
-                  </Badge>
-                )}
+                <Badge variant="success" size="md" dot pulse>
+                  Desk Ready
+                </Badge>
               </div>
             </div>
-
-            {/* Warning if Shift is closed */}
-            {!hasActiveSession && (
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-2">
-                <p className="text-xs text-amber-900 font-medium leading-relaxed">
-                  An active operator shift is required on Desk #{selectedCounter?.counterNumber || ''} to call and serve citizen tokens.
-                </p>
-                <Button
-                  variant="success"
-                  size="sm"
-                  onClick={handleOpenDesk}
-                  isLoading={isActionPending && actionType === 'openDesk'}
-                  loadingText="Opening Shift..."
-                  disabled={isActionPending || !selectedCounter?.isActive}
-                >
-                  Open Desk Shift Now
-                </Button>
-              </div>
-            )}
 
             {/* Active Ticket Hero Cockpit */}
             {activeTicket ? (
@@ -818,49 +720,13 @@ export function QueueDesk() {
                   disabled={isActionPending}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
                 >
-                  {counters.map((c) => {
-                    const sessionStatus = c.currentSession?.isActive
-                      ? `(Open: ${c.currentSession.user?.name || 'Operator'})`
-                      : '(Closed)';
-                    return (
-                      <option key={c.id} value={c.id}>
-                        Counter #{c.counterNumber} — {c.name} {sessionStatus}
-                      </option>
-                    );
-                  })}
+                  {counters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Counter #{c.counterNumber} — {c.name}
+                    </option>
+                  ))}
                 </select>
               </div>
-
-              {/* Shift Toggle Button */}
-              {selectedCounter && (
-                <div>
-                  {hasActiveSession ? (
-                    <Button
-                      variant="destructive-outline"
-                      size="sm"
-                      fullWidth
-                      onClick={handleCloseDesk}
-                      isLoading={isActionPending && actionType === 'closeDesk'}
-                      loadingText="Closing..."
-                      disabled={isActionPending}
-                    >
-                      Close Desk Shift
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="success"
-                      size="sm"
-                      fullWidth
-                      onClick={handleOpenDesk}
-                      isLoading={isActionPending && actionType === 'openDesk'}
-                      loadingText="Opening..."
-                      disabled={isActionPending || !selectedCounter.isActive}
-                    >
-                      Open Desk Shift
-                    </Button>
-                  )}
-                </div>
-              )}
             </CardContent>
           </Card>
 
