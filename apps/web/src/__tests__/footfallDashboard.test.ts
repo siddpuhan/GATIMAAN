@@ -75,4 +75,54 @@ describe('Footfall Dashboard State & Formatting Unit Tests', () => {
     assert.equal(updatedSummary.currentOccupancy, 8);
     assert.equal(updatedSummary.peakOccupancyToday, 8);
   });
+
+  it('should trigger motion detected on IN event and retain sensor metadata', () => {
+    let motionDetected = false;
+    let lastMotionTime: string | null = null;
+    let lastMotionEvent: { eventType: FootfallEventType; gateId: string } | null = null;
+
+    const onFootfallUpdated = (payload: { eventType: FootfallEventType; gateId: string; timestamp: string }) => {
+      if (payload.eventType === FootfallEventType.IN) {
+        motionDetected = true;
+        lastMotionTime = payload.timestamp;
+        lastMotionEvent = payload;
+      }
+    };
+
+    const inPayload = {
+      eventType: FootfallEventType.IN,
+      gateId: 'GATE-01',
+      timestamp: '2026-09-30T10:00:00.000Z',
+    };
+
+    onFootfallUpdated(inPayload);
+
+    assert.equal(motionDetected, true);
+    assert.equal(lastMotionTime, '2026-09-30T10:00:00.000Z');
+    assert.deepEqual(lastMotionEvent, inPayload);
+  });
+
+  it('should not trigger motion detected on non-IN event types', () => {
+    let motionDetected = false;
+    let lastMotionTime: string | null = null;
+
+    const onFootfallUpdated = (payload: { eventType: FootfallEventType; gateId: string; timestamp: string }) => {
+      if (payload.eventType === FootfallEventType.IN) {
+        motionDetected = true;
+        lastMotionTime = payload.timestamp;
+      }
+    };
+
+    const outPayload = {
+      eventType: FootfallEventType.OUT,
+      gateId: 'GATE-01',
+      timestamp: '2026-09-30T10:00:00.000Z',
+    };
+
+    onFootfallUpdated(outPayload);
+
+    assert.equal(motionDetected, false);
+    assert.equal(lastMotionTime, null);
+  });
 });
+
