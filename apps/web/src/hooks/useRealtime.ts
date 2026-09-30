@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   REALTIME_EVENTS,
   REALTIME_TOPICS,
@@ -115,6 +115,9 @@ export function useServicesSubscription(
 export function useFootfallSubscription(
   onUpdate: (payload: FootfallUpdatedPayload) => void
 ): void {
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+
   useEffect(() => {
     const socket = getSocket();
 
@@ -122,17 +125,21 @@ export function useFootfallSubscription(
       socket.emit(REALTIME_TOPICS.FOOTFALL_SUBSCRIBE);
     };
 
+    const handleUpdate = (payload: FootfallUpdatedPayload) => {
+      onUpdateRef.current?.(payload);
+    };
+
     subscribe();
     socket.on('connect', subscribe);
 
-    socket.on(REALTIME_EVENTS.FOOTFALL_UPDATED, onUpdate);
+    socket.on(REALTIME_EVENTS.FOOTFALL_UPDATED, handleUpdate);
 
     return () => {
       socket.off('connect', subscribe);
-      socket.off(REALTIME_EVENTS.FOOTFALL_UPDATED, onUpdate);
+      socket.off(REALTIME_EVENTS.FOOTFALL_UPDATED, handleUpdate);
       socket.emit(REALTIME_TOPICS.FOOTFALL_UNSUBSCRIBE);
     };
-  }, [onUpdate]);
+  }, []);
 }
 
 /**

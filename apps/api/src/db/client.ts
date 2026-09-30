@@ -26,7 +26,6 @@ if (globalThis.__pgPool) {
     query_timeout: 45000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
-    allowExitOnIdle: false,
     ssl: isLocal ? undefined : { rejectUnauthorized: false },
   });
 
