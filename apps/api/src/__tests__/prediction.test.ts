@@ -43,8 +43,6 @@ describe('Pure TypeScript Prediction Engine & API Integration Tests', () => {
         },
       });
     }
-
-    await disconnectDb();
   });
 
   describe('Statistical Forecasting & Prediction Unit Logic', () => {

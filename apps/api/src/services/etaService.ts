@@ -259,30 +259,31 @@ export class EtaService {
     });
     const baselineMinutes = service?.avgDurationMinutes || 15;
 
-    const [waitingCount, activeCountersCount, servingTickets, recentStats] = await Promise.all([
-      prisma.ticket.count({
-        where: {
-          serviceId,
-          status: 'WAITING',
-        },
-      }),
-      prisma.counterSession.count({
-        where: {
-          isActive: true,
-          endedAt: null,
-        },
-      }),
-      prisma.ticket.findMany({
-        where: {
-          serviceId,
-          status: 'SERVING',
-        },
-        select: {
-          servedAt: true,
-        },
-      }),
-      this.getRecentServiceDuration(serviceId),
-    ]);
+    const waitingCount = await prisma.ticket.count({
+      where: {
+        serviceId,
+        status: 'WAITING',
+      },
+    });
+
+    const activeCountersCount = await prisma.counterSession.count({
+      where: {
+        isActive: true,
+        endedAt: null,
+      },
+    });
+
+    const servingTickets = await prisma.ticket.findMany({
+      where: {
+        serviceId,
+        status: 'SERVING',
+      },
+      select: {
+        servedAt: true,
+      },
+    });
+
+    const recentStats = await this.getRecentServiceDuration(serviceId);
 
     const effectiveDurationSeconds = this.calculateEffectiveDuration(
       baselineMinutes,

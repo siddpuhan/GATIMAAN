@@ -19,7 +19,7 @@ if (globalThis.__pgPool) {
 } else {
   pool = new pg.Pool({
     connectionString,
-    max: Number(process.env.DB_POOL_MAX ?? 10),
+    max: Number(process.env.DB_POOL_MAX ?? 4),
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 30000,
     keepAlive: true,

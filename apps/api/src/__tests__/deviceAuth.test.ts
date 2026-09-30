@@ -7,9 +7,10 @@ import { hashDeviceKey } from '../middleware/deviceAuth.js';
 
 describe('IoT Device Authentication Integration Tests', () => {
   const app = createApp();
-  const testDeviceId = `TEST-DEV-AUTH-${Date.now()}`;
+  const testRunId = `${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const testDeviceId = `TEST-DEV-AUTH-${testRunId}`;
   const testDeviceKey = 'test-secret-key-xyz-123';
-  const deactDeviceId = `TEST-DEV-DEACT-${Date.now()}`;
+  const deactDeviceId = `TEST-DEV-DEACT-${testRunId}`;
   const deactDeviceKey = 'test-secret-deactivated-key';
 
   let activeDeviceDbId: string;
@@ -55,7 +56,6 @@ describe('IoT Device Authentication Integration Tests', () => {
         id: { in: [activeDeviceDbId, deactDeviceDbId] },
       },
     });
-    await disconnectDb();
   });
 
   it('should reject request when device headers are completely missing with 401', async () => {
