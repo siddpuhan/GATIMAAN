@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import {
   FootfallSummaryDTO,
@@ -97,7 +97,7 @@ function getDeviceHealthStatus(lastSeenAt: string | Date | null | undefined, isA
 }
 
 export function FootfallIntelligencePage() {
-  const { getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
 
   // State
   const [summary, setSummary] = useState<FootfallSummaryDTO | null>(null);
@@ -109,12 +109,28 @@ export function FootfallIntelligencePage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastEventFlashId, setLastEventFlashId] = useState<string | null>(null);
 
+  // Motion Detection State
+  const [motionDetected, setMotionDetected] = useState(false);
+  const [lastMotionTime, setLastMotionTime] = useState<string | null>(null);
+  const [lastMotionEvent, setLastMotionEvent] = useState<FootfallUpdatedPayload | null>(null);
+  const motionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Clear pending motion reset timeout on component unmount
+  useEffect(() => {
+    return () => {
+      if (motionTimeoutRef.current) {
+        clearTimeout(motionTimeoutRef.current);
+      }
+    };
+  }, []);
+
   // Realtime Connection
   const { liveState, connected: isSocketConnected } = useSocketConnection();
 
   // Primary Data Fetcher
   const fetchFootfallData = useCallback(async (isManualRefresh = false) => {
     if (isManualRefresh) setIsRefreshing(true);
+    if (!isLoaded) return;
     try {
       const token = await getToken();
       const headers: Record<string, string> = {};
@@ -158,11 +174,13 @@ export function FootfallIntelligencePage() {
       setIsLoading(false);
       if (isManualRefresh) setIsRefreshing(false);
     }
-  }, [getToken]);
+  }, [isLoaded, getToken]);
 
   useEffect(() => {
-    fetchFootfallData();
-  }, [fetchFootfallData]);
+    if (isLoaded && isSignedIn) {
+      void fetchFootfallData();
+    }
+  }, [isLoaded, isSignedIn, fetchFootfallData]);
 
   // Reconnection Auto-Recovery
   useOnSocketReconnect(() => {
@@ -172,7 +190,23 @@ export function FootfallIntelligencePage() {
   // Realtime Ingestion Handler (Live Hardware Push)
   const handleFootfallUpdated = useCallback(
     (payload: FootfallUpdatedPayload) => {
-      // 1. Update live summary metrics
+      // 1. Motion detection trigger on physical IN footfall event
+      if (payload.eventType === FootfallEventType.IN) {
+        setMotionDetected(true);
+        setLastMotionTime(payload.timestamp || new Date().toISOString());
+        setLastMotionEvent(payload);
+
+        if (motionTimeoutRef.current) {
+          clearTimeout(motionTimeoutRef.current);
+        }
+
+        // Return indicator to SENSOR READY after 2.5 seconds of inactivity
+        motionTimeoutRef.current = setTimeout(() => {
+          setMotionDetected(false);
+        }, 2500);
+      }
+
+      // 2. Update live summary metrics
       setSummary((prev) => {
         if (!prev) {
           return {
@@ -193,7 +227,7 @@ export function FootfallIntelligencePage() {
         };
       });
 
-      // 2. Prepend event to live feed
+      // 3. Prepend event to live feed
       const tempId = `live-${Date.now()}`;
       setLastEventFlashId(tempId);
       setTimeout(() => setLastEventFlashId(null), 2500);
@@ -223,7 +257,7 @@ export function FootfallIntelligencePage() {
         return [newEvent, ...prev.slice(0, 49)];
       });
 
-      // 3. Update device lastSeenAt
+      // 4. Update device lastSeenAt
       setDevices((prev) =>
         prev.map((d) => (d.deviceId === payload.gateId ? { ...d, lastSeenAt: payload.timestamp } : d))
       );
@@ -272,7 +306,7 @@ export function FootfallIntelligencePage() {
     );
   }, [primaryGate, summary?.lastEventAt]);
 
-  if (isLoading) {
+  if (!isLoaded || isLoading) {
     return <LoadingState message="Loading Footfall Intelligence Telemetry..." />;
   }
 
@@ -337,8 +371,8 @@ export function FootfallIntelligencePage() {
         </div>
       </div>
 
-      {/* 3. Core KPI Telemetry Grid (4 Cards) */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 3. Core KPI Telemetry Grid (5 Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* Current Occupancy */}
         <div className="p-4 bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs space-y-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -386,6 +420,60 @@ export function FootfallIntelligencePage() {
           <p className="text-[11px] text-slate-400 truncate">
             {summary?.lastEventAt ? `Last pulse: ${getRelativeTime(summary.lastEventAt)}` : 'No events today'}
           </p>
+        </div>
+
+        {/* Real-Time Motion Detection Indicator Card */}
+        <div
+          className={`p-4 rounded-2xl border transition-all duration-300 shadow-2xs space-y-1 relative overflow-hidden flex flex-col justify-between ${
+            motionDetected
+              ? 'bg-emerald-950 text-white border-[#10B981] shadow-emerald-950/40 ring-2 ring-[#10B981]/60'
+              : 'bg-white text-[#0B1220] border-[#0B1220]/15'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className={`text-[11px] font-bold uppercase tracking-wider block ${
+                motionDetected ? 'text-emerald-400' : 'text-slate-400'
+              }`}
+            >
+              Live Sensor
+            </span>
+            <span
+              className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
+                motionDetected
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {lastMotionEvent?.gateId || primaryGate?.deviceId || 'GATE-01'}
+            </span>
+          </div>
+
+          <div className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2 pt-0.5">
+            <span
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                motionDetected
+                  ? 'bg-[#10B981] animate-pulse shadow-sm shadow-[#10B981]'
+                  : 'bg-blue-500'
+              }`}
+            />
+            <span className={motionDetected ? 'text-emerald-300' : 'text-[#0B1220]'}>
+              {motionDetected ? 'MOTION DETECTED' : 'SENSOR READY'}
+            </span>
+          </div>
+
+          <div className="pt-0.5 space-y-0.5">
+            <p className={`text-xs truncate font-semibold ${motionDetected ? 'text-emerald-100' : 'text-slate-700'}`}>
+              {lastMotionEvent?.gateId === 'GATE-01' || (!lastMotionEvent && (primaryGate?.deviceId === 'GATE-01' || !primaryGate))
+                ? 'Main Entry Gate 1'
+                : primaryGate?.name || 'Main Entry Gate 1'}
+            </p>
+            <p className={`text-[11px] truncate ${motionDetected ? 'text-emerald-300 font-medium' : 'text-slate-500'}`}>
+              {motionDetected
+                ? `Detected ${getRelativeTime(lastMotionTime)} · ENTRY recorded`
+                : 'Waiting for entry...'}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -505,9 +593,10 @@ export function FootfallIntelligencePage() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block font-medium">Relative Activity</span>
-                    <span className="font-semibold text-emerald-700">
-                      {getRelativeTime(primaryGate?.lastSeenAt || summary?.lastEventAt)}
+                    <span className="text-slate-400 block font-medium">Live Motion Sensor</span>
+                    <span className={`font-semibold flex items-center gap-1.5 ${motionDetected ? 'text-emerald-700' : 'text-blue-700'}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${motionDetected ? 'bg-[#18B981] animate-ping' : 'bg-blue-500'}`} />
+                      {motionDetected ? 'MOTION DETECTED' : 'SENSOR READY'}
                     </span>
                   </div>
                 </div>
