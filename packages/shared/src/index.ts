@@ -156,6 +156,7 @@ export interface CounterSessionDTO {
     id: string;
     name: string | null;
     email: string;
+    clerkUserId?: string | null;
   };
 }
 

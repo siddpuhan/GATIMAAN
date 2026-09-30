@@ -322,15 +322,27 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       assert.equal(res.body.error, 'Forbidden');
     });
 
-    it('should reject call-next if ADMIN does not have active CounterSession on counter', async () => {
+    it('should reject call-next if target counter is inactive', async () => {
+      // Mark counter 1 as inactive
+      await prisma.counter.update({
+        where: { id: counterId1 },
+        data: { isActive: false },
+      });
+
       const adminApp = createAdminApp(adminClerkId1, adminEmail1);
       const res = await request(adminApp)
         .post('/api/tickets/call-next')
         .send({ counterId: counterId1 });
 
-      assert.equal(res.status, 409);
-      assert.equal(res.body.error, 'ConflictError');
-      assert.ok(res.body.message.includes('does not have an active session'));
+      assert.equal(res.status, 400);
+      assert.equal(res.body.error, 'BadRequestError');
+      assert.ok(res.body.message.includes('is inactive'));
+
+      // Restore counter 1 active status
+      await prisma.counter.update({
+        where: { id: counterId1 },
+        data: { isActive: true },
+      });
     });
   });
 
@@ -669,13 +681,13 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       assert.equal(closeRes.status, 200, `Close error: ${JSON.stringify(closeRes.body)}`);
       assert.equal(closeRes.body.session.isActive, false);
 
-      // 8. Attempting call-next after closing session returns 409
+      // 8. In seamless Queue Desk, calling next on an active counter automatically ensures session
       const callAfterCloseRes = await request(operatorApp)
         .post('/api/tickets/call-next')
         .send({ counterId: counterId2, serviceId: activeServiceId });
 
-      assert.equal(callAfterCloseRes.status, 409);
-      assert.equal(callAfterCloseRes.body.error, 'ConflictError');
+      assert.equal(callAfterCloseRes.status, 200);
+      assert.equal(callAfterCloseRes.body.message, 'No waiting tickets in queue');
     });
   });
 
