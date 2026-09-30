@@ -17,12 +17,23 @@ for (const envPath of envCandidates) {
   }
 }
 
+// If DIRECT_URL points to the unreachable IPv6 direct host (db.*.supabase.co:5432), prefer DATABASE_URL (Supabase Pooler)
+const rawDirectUrl = process.env.DIRECT_URL;
+const rawDbUrl = process.env.DATABASE_URL;
+const directUrlIsUnreachableHost = rawDirectUrl && rawDirectUrl.includes('.supabase.co:5432') && rawDirectUrl.includes('db.');
+let datasourceUrl = (directUrlIsUnreachableHost ? rawDbUrl : (rawDbUrl || rawDirectUrl)) || '';
+
+// Prisma Migrate requires session mode (port 5432) rather than transaction mode (port 6543)
+if (datasourceUrl.includes('.pooler.supabase.com:6543')) {
+  datasourceUrl = datasourceUrl.replace(':6543', ':5432');
+}
+
 export default defineConfig({
   schema: './prisma/schema.prisma',
   migrations: {
     directory: './prisma/migrations',
   },
   datasource: {
-    url: process.env.DIRECT_URL || process.env.DATABASE_URL,
+    url: datasourceUrl,
   },
 });
