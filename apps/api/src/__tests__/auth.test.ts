@@ -10,7 +10,7 @@ import {
   requireRole,
   syncUserRecord,
 } from '../middleware/auth.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 
 describe('Auth & RBAC Middleware Unit Tests', () => {
   it('should extract UserRole.ADMIN when publicMetadata role is ADMIN', () => {

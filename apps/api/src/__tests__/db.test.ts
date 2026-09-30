@@ -1,6 +1,6 @@
-import { describe, it, after } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 
 describe('Database & Prisma 7 Connectivity', () => {
   it('should establish connection and query seeded services', async () => {

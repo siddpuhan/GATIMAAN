@@ -2,7 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 import { hashDeviceKey } from '../middleware/deviceAuth.js';
 
 describe('IoT Device Authentication Integration Tests', () => {

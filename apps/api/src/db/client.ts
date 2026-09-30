@@ -19,9 +19,11 @@ if (globalThis.__pgPool) {
 } else {
   pool = new pg.Pool({
     connectionString,
-    max: Number(process.env.DB_POOL_MAX ?? 4),
-    idleTimeoutMillis: 30000,
+    max: Number(process.env.DB_POOL_MAX ?? 10),
     connectionTimeoutMillis: 30000,
+    idleTimeoutMillis: 30000,
+    statement_timeout: 45000,
+    query_timeout: 45000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
     ssl: isLocal ? undefined : { rejectUnauthorized: false },
@@ -47,7 +49,7 @@ function createPrismaClient(): PrismaClient {
     query: {
       $allModels: {
         async $allOperations({ args, query }) {
-          let attempts = 3;
+          let attempts = 4;
           while (attempts > 0) {
             try {
               return await query(args);
@@ -60,11 +62,17 @@ function createPrismaClient(): PrismaClient {
                 errorMessage.includes('terminating connection due to administrator command') ||
                 errorMessage.includes('closed unexpectedly') ||
                 errorMessage.includes('socket hang up') ||
-                errorMessage.includes('ECONNRESET');
+                errorMessage.includes('ECONNRESET') ||
+                errorMessage.includes('ETIMEDOUT') ||
+                errorMessage.includes('timed out') ||
+                errorMessage.includes('expired transaction') ||
+                errorMessage.includes("Can't reach database server") ||
+                errorMessage.includes('P1001') ||
+                errorMessage.includes('P2028');
 
               if (isTransientConnError && attempts > 1) {
                 attempts--;
-                await new Promise((resolve) => setTimeout(resolve, 500));
+                await new Promise((resolve) => setTimeout(resolve, 600));
                 continue;
               }
               throw err;

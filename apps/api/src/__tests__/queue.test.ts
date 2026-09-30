@@ -6,7 +6,7 @@ import { createApp } from '../app.js';
 import { ticketsRouter } from '../routes/tickets.js';
 import { countersRouter } from '../routes/counters.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 
 describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
   const randomSuffix = Math.floor(Math.random() * 9000) + 1000;
