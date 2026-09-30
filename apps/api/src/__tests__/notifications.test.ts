@@ -29,8 +29,11 @@ function createAuthApp(userId: string, email: string) {
 }
 
 describe('Notifications API & Service Integration Tests (Phase 13)', () => {
-  const testUserAId = `test_clerk_notif_a_${Date.now()}`;
-  const testUserBId = `test_clerk_notif_b_${Date.now()}`;
+  const testRunId = `${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const testUserAId = `test_clerk_notif_a_${testRunId}`;
+  const testUserBId = `test_clerk_notif_b_${testRunId}`;
+  const testUserAEmail = `notif_a_${testRunId}@test.local`;
+  const testUserBEmail = `notif_b_${testRunId}@test.local`;
   let dbUserAId: string;
   let dbUserBId: string;
   let testServiceId: string;
@@ -52,7 +55,6 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
     await prisma.user.deleteMany({
       where: { clerkUserId: { in: [testUserAId, testUserBId] } },
     });
-    await disconnectDb();
   });
 
   it('should reject unauthenticated request to GET /api/notifications with 401', async () => {
@@ -62,7 +64,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
   });
 
   it('should synchronize user and return empty list when user has no notifications', async () => {
-    const appA = createAuthApp(testUserAId, 'notif_a@test.local');
+    const appA = createAuthApp(testUserAId, testUserAEmail);
     const res = await request(appA).get('/api/notifications');
     assert.strictEqual(res.status, 200);
     assert.ok(Array.isArray(res.body));
@@ -75,7 +77,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
 
   it('should create and retrieve notifications for user A and never expose them to user B', async () => {
     // Synchronize User B
-    const appB = createAuthApp(testUserBId, 'notif_b@test.local');
+    const appB = createAuthApp(testUserBId, testUserBEmail);
     const resBInitial = await request(appB).get('/api/notifications');
     assert.strictEqual(resBInitial.status, 200);
     const userB = await prisma.user.findUnique({ where: { clerkUserId: testUserBId } });
@@ -93,7 +95,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
     createdNotifId = created.id;
 
     // User A fetches notifications
-    const appA = createAuthApp(testUserAId, 'notif_a@test.local');
+    const appA = createAuthApp(testUserAId, testUserAEmail);
     const resA = await request(appA).get('/api/notifications');
     assert.strictEqual(resA.status, 200);
     assert.strictEqual(resA.body.length, 1);
@@ -107,7 +109,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
   });
 
   it('should mark a specific notification as read via PATCH /api/notifications/:id/read', async () => {
-    const appA = createAuthApp(testUserAId, 'notif_a@test.local');
+    const appA = createAuthApp(testUserAId, testUserAEmail);
     const res = await request(appA).patch(`/api/notifications/${createdNotifId}/read`);
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.id, createdNotifId);
@@ -128,7 +130,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
       message: 'Third notification for User A',
     });
 
-    const appA = createAuthApp(testUserAId, 'notif_a@test.local');
+    const appA = createAuthApp(testUserAId, testUserAEmail);
     const markAllRes = await request(appA).post('/api/notifications/read-all');
     assert.strictEqual(markAllRes.status, 200);
     assert.strictEqual(markAllRes.body.success, true);

@@ -44,19 +44,23 @@ function createCustomerApp() {
 }
 
 describe('Services API Integration Tests', () => {
-  const testServiceCode = `TEST_${Date.now().toString().slice(-4)}`;
+  const testServiceCode = `T${Date.now().toString().slice(-4)}${Math.floor(Math.random() * 900) + 100}`;
   let createdServiceId: string;
 
   after(async () => {
     // Cleanup any test services created
+    if (createdServiceId) {
+      await prisma.service.deleteMany({
+        where: { id: createdServiceId },
+      });
+    }
     await prisma.service.deleteMany({
-      where: { code: { startsWith: 'TEST_' } },
+      where: { code: testServiceCode },
     });
     // Cleanup test user
     await prisma.user.deleteMany({
       where: { clerkUserId: { in: ['test_admin_services', 'test_cust_services'] } },
     });
-    await disconnectDb();
   });
 
   it('should allow unauthenticated public request to GET /api/services and return active services', async () => {

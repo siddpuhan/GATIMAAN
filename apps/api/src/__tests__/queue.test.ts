@@ -723,7 +723,5 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
         clerkUserId: { in: [adminClerkId1, adminClerkId2, operatorClerkId, custClerkId] },
       },
     });
-
-    await disconnectDb();
   });
 });

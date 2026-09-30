@@ -12,7 +12,8 @@ import { footfallService } from '../services/footfallService.js';
 
 describe('Footfall Ingestion & Telemetry Integration Tests', () => {
   const app = createApp();
-  const testDeviceId = `GATE-TEST-${Date.now()}`;
+  const testRunId = `${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const testDeviceId = `GATE-TEST-${testRunId}`;
   const testDeviceKey = 'test-gate-secret-key-456';
   let deviceDbId: string;
 
@@ -56,7 +57,6 @@ describe('Footfall Ingestion & Telemetry Integration Tests', () => {
     await prisma.device.deleteMany({
       where: { id: deviceDbId },
     });
-    await disconnectDb();
   });
 
   it('should ingest an IN footfall event and emit REALTIME_EVENTS.FOOTFALL_UPDATED', async () => {

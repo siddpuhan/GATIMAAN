@@ -84,8 +84,6 @@ describe('Counters and Counter Sessions API Integration Tests', () => {
     await prisma.user.deleteMany({
       where: { clerkUserId: { in: ['test_admin_counters', 'test_cust_counters', 'test_operator_counters'] } },
     });
-
-    await disconnectDb();
   });
 
   it('should reject unauthenticated request to GET /api/counters with 401', async () => {

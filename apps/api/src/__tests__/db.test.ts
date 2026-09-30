@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import { prisma, disconnectDb } from '../db/client.js';
 
 describe('Database & Prisma 7 Connectivity', () => {
-  after(async () => {
-    await disconnectDb();
-  });
   it('should establish connection and query seeded services', async () => {
     const services = await prisma.service.findMany({
       where: { isActive: true },

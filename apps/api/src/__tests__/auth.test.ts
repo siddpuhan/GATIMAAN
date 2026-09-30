@@ -165,14 +165,13 @@ describe('Auth & RBAC Middleware Unit Tests', () => {
 });
 
 describe('Database User Synchronization Integration Tests', () => {
-  const testClerkId = `test_clerk_${Date.now()}`;
+  const testClerkId = `test_clerk_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
   after(async () => {
     // Clean up test user
     await prisma.user.deleteMany({
       where: { clerkUserId: testClerkId },
     });
-    await disconnectDb();
   });
 
   it('should lazily synchronize a new customer into PostgreSQL', async () => {

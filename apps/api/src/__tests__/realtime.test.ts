@@ -24,9 +24,9 @@ import { eventBus } from '../events/eventBus.js';
 import { prisma, disconnectDb } from '../db/client.js';
 
 describe('Realtime & Socket.IO Integration Tests', () => {
-  const randomSuffix = Math.floor(Math.random() * 9000) + 1000;
-  const serviceCode = `RTSV${randomSuffix}`;
-  const counterNumber = 80000 + (randomSuffix % 4000);
+  const randomSuffix = `${process.pid}_${Date.now()}_${Math.floor(Math.random() * 9000) + 1000}`;
+  const serviceCode = `RT${Math.floor(Math.random() * 9000) + 1000}`;
+  const counterNumber = 80000 + (Math.floor(Math.random() * 9000) % 4000);
   const adminClerkId = `test_admin_rt_${randomSuffix}`;
   const adminEmail = `admin_rt_${randomSuffix}@test.local`;
   const custClerkId = `test_cust_rt_${randomSuffix}`;
@@ -145,8 +145,6 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     await prisma.service.deleteMany({ where: { id: serviceId } });
     await prisma.user.deleteMany({ where: { clerkUserId: adminClerkId } });
     await prisma.user.deleteMany({ where: { clerkUserId: custClerkId } });
-
-    await disconnectDb();
   });
 
   function createClientSocket(): Promise<ClientSocket> {

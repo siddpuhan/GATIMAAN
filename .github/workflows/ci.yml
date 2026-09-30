@@ -13,6 +13,7 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      DB_POOL_MAX: 4
 
     steps:
       - name: Checkout repository

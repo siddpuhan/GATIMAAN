@@ -128,33 +128,58 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
   }
 
   const claims = authData.sessionClaims || authData.claims;
-  const email =
-    (claims?.email as string) ||
-    (claims?.primary_email_address as string) ||
-    (claims?.email_address as string) ||
-    `${clerkUserId}@clerk.user`;
+  const email = (
+    (claims?.email as string | undefined) ||
+    (claims?.primary_email_address as string | undefined) ||
+    (claims?.email_address as string | undefined) ||
+    `${clerkUserId}@clerk.user`
+  ).trim().toLowerCase();
 
   const name =
-    (claims?.name as string) ||
-    (claims?.full_name as string) ||
+    (claims?.name as string | undefined) ||
+    (claims?.full_name as string | undefined) ||
     (claims?.first_name ? `${claims.first_name} ${claims.last_name || ''}`.trim() : null);
 
   const authoritativeRole = extractRoleFromAuth(authData);
-  const dbRole = authoritativeRole;
 
-  const localUser = await prisma.user.upsert({
-    where: { clerkUserId },
-    update: {
-      email,
-      name,
-      role: dbRole,
-    },
-    create: {
-      clerkUserId,
-      email,
-      name,
-      role: dbRole,
-    },
+  const localUser = await prisma.$transaction(async (tx) => {
+    const byClerkId = await tx.user.findUnique({
+      where: { clerkUserId },
+    });
+    const byEmail = await tx.user.findUnique({
+      where: { email },
+    });
+
+    // Do not overwrite another Clerk identity with this email.
+    if (byEmail && byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) {
+      throw new Error(`Email is already linked to another user: ${email}`);
+    }
+
+    if (byClerkId) {
+      return tx.user.update({
+        where: { id: byClerkId.id },
+        data: { email, name, role: authoritativeRole },
+      });
+    }
+
+    if (byEmail) {
+      return tx.user.update({
+        where: { id: byEmail.id },
+        data: { clerkUserId, name, role: authoritativeRole },
+      });
+    }
+
+    return tx.user.create({
+      data: {
+        clerkUserId,
+        email,
+        name,
+        role: authoritativeRole,
+      },
+    });
+  }, {
+    maxWait: 10000,
+    timeout: 15000,
   });
 
   return {
