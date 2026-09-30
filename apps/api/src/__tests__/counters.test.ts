@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { countersRouter } from '../routes/counters.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 
 function createAdminApp() {
   const app = express();

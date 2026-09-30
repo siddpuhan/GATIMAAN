@@ -145,7 +145,7 @@ export class QueueService {
           counter: created.counter,
         };
       },
-      { maxWait: 15000, timeout: 15000 }
+      { maxWait: 25000, timeout: 45000 }
     );
 
     // Emit event strictly after transaction commit
@@ -468,7 +468,7 @@ export class QueueService {
           counter: updated.counter,
         };
       },
-      { maxWait: 15000, timeout: 15000 }
+      { maxWait: 25000, timeout: 45000 }
     );
 
     // Emit event strictly after transaction commit if a ticket was called
@@ -584,7 +584,7 @@ export class QueueService {
           counter: served.counter,
         };
       },
-      { maxWait: 15000, timeout: 15000 }
+      { maxWait: 25000, timeout: 45000 }
     );
 
     // Emit event strictly after transaction commit
@@ -683,7 +683,7 @@ export class QueueService {
           counter: completed.counter,
         };
       },
-      { maxWait: 15000, timeout: 15000 }
+      { maxWait: 25000, timeout: 45000 }
     );
 
     // Emit event strictly after transaction commit
@@ -781,7 +781,7 @@ export class QueueService {
           counter: skipped.counter,
         };
       },
-      { maxWait: 15000, timeout: 15000 }
+      { maxWait: 25000, timeout: 45000 }
     );
 
     // Emit event strictly after transaction commit
@@ -875,7 +875,7 @@ export class QueueService {
           counter: cancelled.counter,
         };
       },
-      { maxWait: 15000, timeout: 15000 }
+      { maxWait: 25000, timeout: 45000 }
     );
 
     // Emit event strictly after transaction commit

@@ -21,7 +21,7 @@ import { servicesRouter } from '../routes/services.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { initSocketServer, closeSocketServer } from '../realtime/socketServer.js';
 import { eventBus } from '../events/eventBus.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 
 describe('Realtime & Socket.IO Integration Tests', () => {
   const randomSuffix = `${process.pid}_${Date.now()}_${Math.floor(Math.random() * 9000) + 1000}`;

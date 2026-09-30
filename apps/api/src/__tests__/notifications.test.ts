@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { notificationsRouter } from '../routes/notifications.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 import { notificationService } from '../services/notificationService.js';
 import { queueService } from '../services/queueService.js';
 import { NotificationChannel } from '@gatimaan/shared';

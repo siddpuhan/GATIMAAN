@@ -142,55 +142,69 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
 
   const authoritativeRole = extractRoleFromAuth(authData);
 
-  const localUser = await prisma.$transaction(async (tx) => {
-    const byClerkId = await tx.user.findUnique({
-      where: { clerkUserId },
-    });
-    const byEmail = await tx.user.findUnique({
-      where: { email },
-    });
+  const byClerkId = await prisma.user.findUnique({
+    where: { clerkUserId },
+  });
 
-    // Do not overwrite another Clerk identity with this email.
-    if (byEmail && byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) {
+  if (byClerkId) {
+    const updated = await prisma.user.update({
+      where: { id: byClerkId.id },
+      data: { email, name, role: authoritativeRole },
+    });
+    return {
+      id: updated.id,
+      clerkUserId: updated.clerkUserId!,
+      email: updated.email,
+      name: updated.name,
+      phone: updated.phone,
+      role: authoritativeRole,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    };
+  }
+
+  const byEmail = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (byEmail) {
+    if (byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) {
       throw new Error(`Email is already linked to another user: ${email}`);
     }
-
-    if (byClerkId) {
-      return tx.user.update({
-        where: { id: byClerkId.id },
-        data: { email, name, role: authoritativeRole },
-      });
-    }
-
-    if (byEmail) {
-      return tx.user.update({
-        where: { id: byEmail.id },
-        data: { clerkUserId, name, role: authoritativeRole },
-      });
-    }
-
-    return tx.user.create({
-      data: {
-        clerkUserId,
-        email,
-        name,
-        role: authoritativeRole,
-      },
+    const updated = await prisma.user.update({
+      where: { id: byEmail.id },
+      data: { clerkUserId, name, role: authoritativeRole },
     });
-  }, {
-    maxWait: 10000,
-    timeout: 15000,
+    return {
+      id: updated.id,
+      clerkUserId: updated.clerkUserId!,
+      email: updated.email,
+      name: updated.name,
+      phone: updated.phone,
+      role: authoritativeRole,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    };
+  }
+
+  const created = await prisma.user.create({
+    data: {
+      clerkUserId,
+      email,
+      name,
+      role: authoritativeRole,
+    },
   });
 
   return {
-    id: localUser.id,
-    clerkUserId: localUser.clerkUserId!,
-    email: localUser.email,
-    name: localUser.name,
-    phone: localUser.phone,
+    id: created.id,
+    clerkUserId: created.clerkUserId!,
+    email: created.email,
+    name: created.name,
+    phone: created.phone,
     role: authoritativeRole,
-    createdAt: localUser.createdAt,
-    updatedAt: localUser.updatedAt,
+    createdAt: created.createdAt,
+    updatedAt: created.updatedAt,
   };
 }
 

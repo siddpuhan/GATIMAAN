@@ -4,7 +4,7 @@ import express, { Request, Response } from 'express';
 import request from 'supertest';
 import { DemandLevel, REALTIME_EVENTS, UserRole } from '@gatimaan/shared';
 import { createApp } from '../app.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { prisma } from '../db/client.js';
 import { predictionService } from '../services/predictionService.js';
 import { eventBus } from '../events/eventBus.js';
 import { requireAuth, requireRole, syncUserMiddleware } from '../middleware/auth.js';

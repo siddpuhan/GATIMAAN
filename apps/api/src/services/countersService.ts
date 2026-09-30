@@ -251,7 +251,7 @@ export class CountersService {
         updatedAt: newSession.updatedAt,
         user: newSession.user,
       };
-    });
+    }, { maxWait: 25000, timeout: 45000 });
   }
 
   async closeCounterSession(counterId: string): Promise<CounterSessionDTO> {
@@ -315,7 +315,7 @@ export class CountersService {
         updatedAt: closedSession.updatedAt,
         user: closedSession.user,
       };
-    });
+    }, { maxWait: 25000, timeout: 45000 });
   }
 }
 
