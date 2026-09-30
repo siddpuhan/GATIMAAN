@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { notificationsRouter } from '../routes/notifications.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 import { notificationService } from '../services/notificationService.js';
 import { queueService } from '../services/queueService.js';
 import { NotificationChannel } from '@gatimaan/shared';
@@ -41,18 +41,18 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
 
   after(async () => {
     // Cleanup created test records
-    await prisma.notification.deleteMany({
+    await testDb.notification.deleteMany({
       where: {
         userId: { in: [dbUserAId, dbUserBId].filter(Boolean) },
       },
     });
-    await prisma.ticket.deleteMany({
+    await testDb.ticket.deleteMany({
       where: { serviceId: testServiceId },
     });
     if (testServiceId) {
-      await prisma.service.delete({ where: { id: testServiceId } }).catch(() => {});
+      await testDb.service.delete({ where: { id: testServiceId } }).catch(() => {});
     }
-    await prisma.user.deleteMany({
+    await testDb.user.deleteMany({
       where: { clerkUserId: { in: [testUserAId, testUserBId] } },
     });
   });
@@ -70,7 +70,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
     assert.ok(Array.isArray(res.body));
     assert.strictEqual(res.body.length, 0);
 
-    const user = await prisma.user.findUnique({ where: { clerkUserId: testUserAId } });
+    const user = await testDb.user.findUnique({ where: { clerkUserId: testUserAId } });
     assert.ok(user);
     dbUserAId = user!.id;
   });
@@ -80,7 +80,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
     const appB = createAuthApp(testUserBId, testUserBEmail);
     const resBInitial = await request(appB).get('/api/notifications');
     assert.strictEqual(resBInitial.status, 200);
-    const userB = await prisma.user.findUnique({ where: { clerkUserId: testUserBId } });
+    const userB = await testDb.user.findUnique({ where: { clerkUserId: testUserBId } });
     assert.ok(userB);
     dbUserBId = userB!.id;
 
@@ -115,7 +115,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
     assert.strictEqual(res.body.id, createdNotifId);
     assert.strictEqual(res.body.read, true);
 
-    const updated = await prisma.notification.findUnique({ where: { id: createdNotifId } });
+    const updated = await testDb.notification.findUnique({ where: { id: createdNotifId } });
     assert.strictEqual(updated?.read, true);
   });
 
@@ -144,7 +144,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
 
   it('should generate a turn notification when handleTicketCalled is executed', async () => {
     // Create test service
-    const service = await prisma.service.create({
+    const service = await testDb.service.create({
       data: {
         code: `NOTIF_${Date.now().toString().slice(-4)}`,
         name: 'Notification Test Service',
@@ -172,7 +172,7 @@ describe('Notifications API & Service Integration Tests (Phase 13)', () => {
 
   it('should evaluate approaching turns and strictly prevent duplicate notifications', async () => {
     // Clear any prior tickets for clean FIFO queue indexing
-    await prisma.ticket.deleteMany({ where: { serviceId: testServiceId } });
+    await testDb.ticket.deleteMany({ where: { serviceId: testServiceId } });
 
     // Issue 3 tickets for service
     await queueService.issueTicket({ serviceId: testServiceId, priority: 1 }, dbUserAId);

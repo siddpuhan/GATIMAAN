@@ -1,116 +1,80 @@
-# GATIMAAN (गतिमान) — Smart Queue Management Platform
+# GATIMAAN (गतिमान)
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-19.0-61dafb.svg)](https://react.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20.0-green.svg)](https://nodejs.org/)
-[![License](https://img.shields.io/badge/License-MIT-slate.svg)](LICENSE)
+GATIMAAN is an IoT-enabled queue-management platform for citizen-service centres. It provides digital ticket issuance, live queue tracking, operator counter workflows, administrative dashboards, footfall ingestion, notifications, and deterministic wait-time predictions.
 
-**GATIMAAN** is an enterprise-grade digital queue management and citizen facilitation platform designed for government citizen-service centers (e.g., MP Online, Tehsil, Sub-Divisional Magistrate, and Municipal utility facilitation offices). It eliminates chaotic physical queues through real-time virtual token tracking, dynamic desk routing, smart SLA analytics, and IoT hardware integration.
+## Current stack
 
----
+| Layer | Technology |
+| --- | --- |
+| Web | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4 |
+| API | Node.js, Express 5, TypeScript, Socket.IO |
+| Database | Existing Supabase PostgreSQL database |
+| ORM | Drizzle ORM with a shared `pg` connection pool |
+| Authentication | Clerk for Next.js and Express |
+| Shared contracts | `@gatimaan/shared` TypeScript package |
+| Tooling | npm workspaces, ESLint 9, TypeScript, Node test runner with TSX |
 
-## 🏛️ System Overview
+The application is a modular monolith. The API, realtime server, business services, and database access run as one backend process. Supabase is used only as hosted PostgreSQL; Supabase Auth and Supabase Realtime are not used.
 
-The platform is structured into two core user workflows:
+## Migration changes
 
-1. **Citizen Portal (Mobile-First):**
-   - **Service Directory:** Browse active government facilitation departments (Revenue & Tehsil, Municipal, Utilities, Identity & Certificates) with real-time status and estimated turnaround times.
-   - **Token Generation:** One-click digital token issuance with instant token ID and QR pass generation.
-   - **Live Queue Tracking:** Real-time token tracking (`/track` and `/dashboard`), live queue timeline, estimated wait durations, and counter callout banners.
-   - **Ticket Management:** Access ticket details (`/ticket/:id`) and cancel tickets when needed.
+- Replaced the Vite frontend runtime with Next.js App Router.
+- Retained React 19 and Tailwind CSS v4.
+- Replaced Prisma with Drizzle ORM throughout the API, middleware, services, and tests.
+- Removed the Prisma schema, generated client, migration folder, seed script, configuration, dependencies, and npm commands.
+- Kept the existing Supabase PostgreSQL database and data unchanged.
+- Replaced `VITE_*` browser variables with `NEXT_PUBLIC_*` variables.
+- Removed Prettier; ESLint is the repository's only linting and automatic-fix tool.
 
-2. **Admin & Operator Cockpit (Desktop-First):**
-   - **Overview Dashboard:** Live citizen footfall metrics, active counters, service SLA health, and operational snapshot strip.
-   - **Queue Desk Cockpit:** 65/35 dual-pane operational console with `CALL NEXT CITIZEN`, serving duration timer, citizen handover, and separated `NO-SHOW` / `SKIP` controls.
-   - **Services Management:** Dynamic catalog configuration (service codes, SLA duration, priority ranks, active toggle).
-   - **Counters Management:** Desk registration, operator shift assignments, and live counter status monitoring.
-   - **Protected Access:** Role-aware authentication and route protection powered by Clerk.
+No database migration or provider migration is part of these application-stack changes.
 
----
-
-## 🏛️ Information Architecture & Workspace Roles
-
-GATIMAAN enforces a clear, role-aware operational model across all endpoints and UI surfaces:
-
-### 1. Persona Navigation & Access Model
-- **CUSTOMER:**
-  - `→ Citizen Portal` (Discover services, generate digital token, track live queue, view wait times).
-  - No access to administrative or operator controls.
-- **OPERATOR:**
-  - `OPERATE → Queue Desk` (`/admin/queue`): The single unified operational workspace to open counter shifts, call next tickets, serve citizens, complete sessions, and record no-shows.
-  - Automatic redirect away from administrative configuration, insight, or system routes.
-- **ADMIN (Admin Command Centre):**
-  - **OPERATE:**
-    - `Overview` (`/admin`): Real-time Center Command telemetry (active desks, services, footfall, demand levels, live predictions).
-    - `Queue Desk` (`/admin/queue`): Operational desk.
-  - **CONFIGURE:**
-    - `Services` (`/admin/services`): Department & service catalog management.
-    - `Counters & Desks` (`/admin/counters`): Physical desk registry and shift configuration.
-  - **INSIGHT:**
-    - `Footfall` (`/admin/footfall`): Real-time IoT gate monitoring & hourly footfall trends.
-    - `Analytics` (`/admin/analytics`): Operational SLAs, wait times, throughput analytics.
-    - `Predictions` (`/admin/predictions`): Statistical queue ETA & demand surge projections.
-  - **SYSTEM:**
-    - `Settings` (`/admin/settings`): Centre operating hours and system configurations.
-
-### 2. Operational Workspace Rule
-`Queue Desk` (`/admin/queue`) is the **sole, canonical operational workspace**. All legacy `Queue Operations` duplicates have been removed to guarantee clean state and prevent double-calling race conditions.
-
----
-
-## 🛠️ Technology Stack
-
-| Layer | Technologies |
-| :--- | :--- |
-| **Frontend (`@gatimaan/web`)** | React 19, TypeScript, Vite, TailwindCSS v4, Lucide Icons, Clerk React |
-| **Backend (`@gatimaan/api`)** | Node.js, Express, Socket.IO, Prisma ORM, PostgreSQL (Supabase), Clerk SDK |
-| **Shared (`@gatimaan/shared`)** | TypeScript DTOs, Enums, State Transition Validators |
-| **Tooling & Quality** | npm Workspaces, ESLint 9, Prettier, Node Test Runner / TSX |
-
----
-
-## 📁 Repository Structure
+## Repository structure
 
 ```text
 GATIMAAN/
 ├── apps/
-│   ├── web/                     # Frontend SPA (React + Vite + TailwindCSS)
-│   │   ├── src/
-│   │   │   ├── components/      # UI tokens (Button, Badge, Card, Modals), admin & customer components
-│   │   │   ├── pages/           # Landing, Citizen Services, Dashboard, Admin Cockpit, etc.
-│   │   │   ├── hooks/           # Realtime Socket.IO listeners
-│   │   │   └── lib/             # Shared helpers, ticket storage, design tokens
-│   │   └── package.json
-│   └── api/                     # Backend REST API + Socket.IO server
-│       ├── prisma/              # Database schema & migrations
-│       ├── src/
-│       │   ├── routes/          # Express API endpoints
-│       │   ├── services/        # Queue engine, counters, services business logic
-│       │   ├── realtime/        # Socket.IO event broadcaster
-│       │   └── middleware/      # Auth & error handling
-│       └── package.json
+│   ├── api/
+│   │   ├── drizzle.config.ts       # Drizzle Kit configuration
+│   │   ├── scripts/                # Development utilities
+│   │   └── src/
+│   │       ├── db/                 # Drizzle schema and database client
+│   │       ├── middleware/         # Authentication, device auth, errors
+│   │       ├── routes/             # Express HTTP routes
+│   │       ├── services/           # Queue and business logic
+│   │       ├── realtime/           # Socket.IO server
+│   │       └── __tests__/          # Unit and integration tests
+│   └── web/
+│       ├── next.config.ts
+│       └── src/
+│           ├── app/                # Next.js App Router entry points
+│           ├── components/
+│           ├── hooks/
+│           ├── legacy-pages/       # Existing screens mounted by Next.js
+│           └── lib/
 ├── packages/
-│   └── shared/                  # Shared TypeScript types, DTOs, and constants
-│       ├── src/
-│       └── package.json
-├── docs/                        # Architecture, DB schema, and API contracts
-├── tools/                       # Queue simulator & load testing utilities
-├── firmware/                    # IoT gate hardware integration firmware
-├── package.json                 # Monorepo root scripts & workspace config
-└── tsconfig.base.json           # Unified TypeScript configuration
+│   └── shared/                     # Shared DTOs, enums, schemas, constants
+├── docs/                            # Architecture and API documentation
+├── firmware/                        # ESP32 gate controller
+└── tools/                           # Simulation and load-testing tools
 ```
 
----
-
-## 🚀 Quick Start Guide
+## Local setup
 
 ### 1. Prerequisites
-- **Node.js:** `>= 20.0.0`
-- **npm:** `>= 10.0.0`
-- **PostgreSQL:** Local instance or cloud database (e.g. Supabase)
 
-### 2. Installation
-Clone the repository and install dependencies across all workspaces:
+- Node.js 20 or newer
+- npm 10 or newer
+- Access to the existing Supabase PostgreSQL project
+- A Clerk application with publishable and secret keys
+
+Check the installed versions:
+
+```bash
+node --version
+npm --version
+```
+
+### 2. Install dependencies
 
 ```bash
 git clone <repository-url>
@@ -118,164 +82,216 @@ cd GATIMAAN
 npm install
 ```
 
-### 3. Environment Configuration
+This installs every workspace dependency. There is no Prisma generation or post-install step.
 
-Create `.env` files for both frontend and backend using the provided templates.
+### 3. Configure the API
 
-#### Backend (`apps/api/.env`):
+Create the API environment file:
+
+```bash
+cp apps/api/.env.example apps/api/.env
+```
+
+Set the following values in `apps/api/.env`:
+
 ```env
 PORT=8000
 NODE_ENV=development
-CORS_ORIGIN=http://localhost:5173
+CORS_ORIGIN=http://localhost:3000
 
-# PostgreSQL Connection
-DATABASE_URL=postgresql://user:password@localhost:5432/gatimaan
-DIRECT_URL=postgresql://user:password@localhost:5432/gatimaan
+# Supabase pooled PostgreSQL connection string
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:PORT/DATABASE
 
-# Clerk Backend Authentication
-CLERK_SECRET_KEY=sk_test_your_clerk_secret_key
+# Clerk backend secret
+CLERK_SECRET_KEY=sk_test_replace_me
 ```
 
-#### Frontend (`apps/web/.env`):
-```env
-VITE_API_BASE_URL=http://localhost:8000
+Use the Supabase pooled application connection for `DATABASE_URL`. Do not commit the completed `.env` file.
 
-# Clerk Frontend Authentication
-VITE_CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_publishable_key
-```
+### 4. Configure the web application
 
-### 4. Database Setup
-Generate Prisma client artifacts and run migrations:
+Create the Next.js local environment file:
 
 ```bash
-# Generate Prisma Client
-npm run prisma:generate
-
-# Run DB Migrations (from apps/api directory)
-cd apps/api && npx prisma migrate dev && cd ../..
+cp apps/web/.env.example apps/web/.env.local
 ```
 
-### 5. Running the Application
+Set the following values in `apps/web/.env.local`:
 
-To start both the Backend API server and Frontend Vite development server concurrently:
+```env
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_replace_me
+```
+
+Variables beginning with `NEXT_PUBLIC_` are included in the browser bundle. Never place a Clerk secret or database URL in them.
+
+### 5. Configure Clerk roles
+
+The application recognizes these roles:
+
+- `CUSTOMER`
+- `OPERATOR`
+- `ADMIN`
+
+Administrative and operator accounts must have the appropriate role in Clerk `publicMetadata`. The backend verifies Clerk sessions and synchronizes the application user record in PostgreSQL.
+
+### 6. Verify the Drizzle schema mapping
+
+The repository assumes that the existing GATIMAAN schema is already deployed in Supabase. The canonical application mapping is [apps/api/src/db/schema.ts](apps/api/src/db/schema.ts).
+
+Check the Drizzle configuration without modifying the database:
+
+```bash
+npm run db:check
+```
+
+Useful database commands:
+
+```bash
+# Generate migration files for a future reviewed schema change.
+# This does not apply them to Supabase.
+npm run db:generate
+
+# Open Drizzle Studio using DATABASE_URL.
+npm run db:studio -w @gatimaan/api
+```
+
+Do not generate or apply a migration merely to complete the stack migration. Any database migration requires a separate review and explicit approval.
+
+### 7. Start development servers
+
+Start the API and web application together:
 
 ```bash
 npm run dev
 ```
 
-Or run services individually:
-- **API Server only:** `npm run dev:api` (Runs on `http://localhost:8000`)
-- **Web App only:** `npm run dev:web` (Runs on `http://localhost:5173`)
+Or start them separately:
 
----
+```bash
+npm run dev:api
+npm run dev:web
+```
 
-## 🧪 Testing & Verification
+Local endpoints:
 
-Run the project quality verification commands:
+- Web: `http://localhost:3000`
+- API: `http://localhost:8000`
+- Health check: `http://localhost:8000/health`
 
-| Command | Action |
-| :--- | :--- |
-| `npm run typecheck` | Validates TypeScript types across all workspaces with `tsc -b` |
-| `npm run lint` | Lints entire repository using ESLint |
-| `npm test` | Executes unit tests across workspaces |
-| `npm run build` | Compiles production bundles for all packages |
+Verify the API:
 
----
+```bash
+curl http://localhost:8000/health
+```
 
-## 🚢 Production Deployment & Environment Setup
+Expected response shape:
 
-### 1. Environment Separation
-| Environment Variable | Target | Purpose | Example |
-| :--- | :--- | :--- | :--- |
-| `DATABASE_URL` | Backend (`@gatimaan/api`) | Primary PostgreSQL connection string with connection pooling | `postgresql://...` |
-| `DIRECT_URL` | Backend (`@gatimaan/api`) | Direct database URL for Prisma schema migrations | `postgresql://...` |
-| `CLERK_SECRET_KEY` | Backend (`@gatimaan/api`) | Server-side Clerk secret for JWT verification & RBAC | `sk_live_...` |
-| `CORS_ORIGIN` | Backend (`@gatimaan/api`) | Production domain allowed to communicate with the API | `https://gatimaan.gov.in` |
-| `PORT` | Backend (`@gatimaan/api`) | Server listening port | `8000` |
-| `VITE_API_BASE_URL` | Frontend (`@gatimaan/web`) | Base URL for REST endpoints and Socket.IO connection | `https://api.gatimaan.gov.in` |
-| `VITE_CLERK_PUBLISHABLE_KEY` | Frontend (`@gatimaan/web`) | Client-side Clerk publishable key | `pk_live_...` |
+```json
+{
+  "status": "ok",
+  "timestamp": "2026-09-30T12:00:00.000Z",
+  "uptime": 10,
+  "version": "0.1.0"
+}
+```
 
-### 2. Frontend Hosting (Vercel, Netlify, Render Static)
-- **Root Directory:** `apps/web` (or workspace root with `-w @gatimaan/web`)
-- **Build Command:** `npm run build`
-- **Output Directory:** `apps/web/dist`
-- **SPA Rewrites:** Pre-configured with `apps/web/public/_redirects` and `apps/web/vercel.json` to handle direct URL deep linking (`/services`, `/dashboard`, `/track`, `/admin/*`).
+## Commands
 
-### 3. Backend Hosting (Railway, Render, AWS ECS)
-- **Root Directory:** `apps/api`
-- **Build Command:** `npm run build` (runs `prisma generate && tsc -b`)
-- **Start Command:** `node dist/server.js`
-- **Health Check Endpoint:** `GET /health` (returns `{ status: "ok", version: "0.1.0" }`)
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Run the API and Next.js development servers |
+| `npm run dev:api` | Run only the API with TSX watch mode |
+| `npm run dev:web` | Run only Next.js with Webpack |
+| `npm run lint` | Run ESLint across the repository |
+| `npm run lint:fix` | Apply safe ESLint fixes |
+| `npm run typecheck` | Type-check every workspace |
+| `npm test` | Run workspace test suites |
+| `npm run build` | Build all workspaces for production |
+| `npm run db:check` | Validate the Drizzle configuration |
+| `npm run db:generate` | Generate, but not apply, reviewed Drizzle migrations |
 
----
+### Testing warning
 
-## ✅ Deployment Checklist
+The API integration tests create and delete test records using the configured `DATABASE_URL`. Run the full test suite only against a development or dedicated test Supabase database—never against production.
 
-- [ ] Production PostgreSQL database created and connection URLs set (`DATABASE_URL`, `DIRECT_URL`).
-- [ ] Database migrations applied using `npx prisma migrate deploy`.
-- [ ] Clerk production instance configured with User Roles (`ADMIN`, `OPERATOR`, `CUSTOMER`).
-- [ ] Backend environment variables configured (`CLERK_SECRET_KEY`, `CORS_ORIGIN`, `PORT`).
-- [ ] Backend deployed and verified healthy via `GET /health`.
-- [ ] Frontend environment variables configured (`VITE_API_BASE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`).
-- [ ] Frontend production build compiled and deployed with SPA redirect rules.
-- [ ] End-to-end smoke test executed: Token creation $\rightarrow$ Live tracking $\rightarrow$ Admin Call Next $\rightarrow$ Service completion.
-- [ ] SSL/TLS certificates active on both frontend and API domains.
+For non-database verification, run the API unit tests directly:
 
----
+```bash
+npx tsx --test \
+  apps/api/src/__tests__/eta.test.ts \
+  apps/api/src/__tests__/health.test.ts
+```
 
-## 📊 Monitoring & Troubleshooting
+## Production build
 
-### 1. Health Check Endpoint
-- **URL:** `GET /health`
-- **Expected Status:** `200 OK`
-- **Response Format:**
-  ```json
-  {
-    "status": "ok",
-    "timestamp": "2026-09-25T15:02:38.176Z",
-    "uptime": 777.3,
-    "version": "0.1.0"
-  }
-  ```
+Build all workspaces:
 
-### 2. Operational Troubleshooting Matrix
-| Symptom | Probable Cause | Action / Verification |
-| :--- | :--- | :--- |
-| **API returning 500 error** | Database connection failure or missing `DATABASE_URL` | Inspect server logs for `[API Error]`; verify database status on cloud provider. |
-| **Admin pages redirect to /sign-in** | Expired or invalid Clerk session token | Sign in with an authorized user containing `ADMIN` role in `publicMetadata`. |
-| **Real-time queue not updating** | Socket.IO connection failed or CORS mismatch | Verify `VITE_API_BASE_URL` on web and `CORS_ORIGIN` on API match deployed hostnames. |
-| **404 on page refresh in production** | Static host missing SPA rewrite rule | Ensure `_redirects` or `vercel.json` is deployed in public build assets. |
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
 
----
+Start the compiled applications in separate processes:
 
-## 💾 Backup & Recovery Strategy
+```bash
+npm run start -w @gatimaan/api
+npm run start -w @gatimaan/web
+```
 
-- **Database Provider Backups:** Ensure daily automated backups and Point-In-Time Recovery (PITR) are enabled on the PostgreSQL instance (Supabase / AWS RDS).
-- **Prisma Schema Migrations:** All schema changes are tracked in `apps/api/prisma/migrations`. In production, apply migrations strictly via:
-  ```bash
-  npx prisma migrate deploy
-  ```
-- **Disaster Recovery:** To restore the database from a backup, restore the latest snapshot via the database dashboard and re-run Prisma migration status check (`npx prisma migrate status`).
+The API listens on `PORT`. Next.js uses port `3000` by default unless a different port is supplied by the hosting platform.
 
----
+## Production environment
 
-## 🔄 Rollback & Failure Recovery Guide
+| Variable | Service | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | API | Supabase PostgreSQL pooled connection |
+| `CLERK_SECRET_KEY` | API | Clerk server-side secret |
+| `CORS_ORIGIN` | API | Allowed Next.js origin; multiple values may be comma-separated |
+| `PORT` | API | API listening port |
+| `NEXT_PUBLIC_API_BASE_URL` | Web | Public API and Socket.IO base URL |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Web | Clerk browser publishable key |
 
-1. **Frontend Failure:**
-   - Revert to previous successful commit on Git and trigger hosting redeployment (Vercel / Netlify / Render).
-   - In Vercel / Netlify UI, use the *Instant Rollback* button to switch production traffic to the previous known-good deployment artifact.
-2. **Backend Failure:**
-   - Inspect server logs for uncaught exceptions.
-   - If a newly deployed backend version fails startup, roll back the container or container image tag to the preceding stable build.
-3. **Database Schema Rollback:**
-   - If a migration fails, inspect the active schema state with `npx prisma migrate status`.
-   - Apply a safe forward migration to correct or revert the conflicting table state.
+Recommended deployment order:
 
----
+1. Confirm that the existing Supabase schema and backups are healthy.
+2. Deploy the API with its server-side environment variables.
+3. Verify `GET /health`.
+4. Deploy Next.js with its public environment variables.
+5. Verify authentication, ticket issuance, queue transitions, and Socket.IO updates.
 
-## 🔒 Security & Quality Standards
+## Architecture rules
 
-- **Zero Secret Commits:** `.gitignore` strictly ignores local `.env` and runtime build artifacts.
-- **Role-Based Routing:** Sensitive admin endpoints and UI routes are protected via verified Clerk JWT tokens.
-- **Safe Fallbacks:** Frontend components gracefully handle offline states, network latency, and empty queues without layout jumping.
-- **Accessibility:** Meets WCAG guidelines with keyboard `Escape` dismissals, high-contrast text tags, and ARIA live regions for realtime queue updates.
+- Routes validate HTTP input and delegate to services.
+- Services contain business logic and do not access Express request or response objects.
+- Services use the shared Drizzle client; routes do not query the database directly.
+- Shared enums, schemas, and DTOs live in `packages/shared`.
+- Cross-module side effects use the in-process event bus.
+- Queue prediction remains deterministic TypeScript with no ML or LLM dependency.
+- The Supabase database is not recreated or migrated as part of the framework migration.
+
+Detailed references:
+
+- [Architecture](docs/architecture.md)
+- [API contract](docs/api-contract.md)
+- [Database schema](docs/db-schema.md)
+- [Phase status](docs/phase-status.md)
+
+## Troubleshooting
+
+| Problem | Check |
+| --- | --- |
+| API fails during startup | Confirm `DATABASE_URL` is present and the Supabase project is reachable |
+| Browser requests are blocked | Confirm `CORS_ORIGIN` matches the exact Next.js origin |
+| Admin routes redirect to sign-in | Confirm Clerk keys and the user's `publicMetadata.role` |
+| Realtime queue updates fail | Confirm `NEXT_PUBLIC_API_BASE_URL` and Socket.IO connectivity |
+| Deep links return 404 after deployment | Deploy with `next start` or a native Next.js host rather than as static files |
+| Drizzle Studio cannot connect | Load `DATABASE_URL` in the API environment before starting Studio |
+
+## Security
+
+- Never commit `.env`, `.env.local`, database credentials, Clerk secrets, device keys, or access tokens.
+- Never expose `DATABASE_URL` or `CLERK_SECRET_KEY` through `NEXT_PUBLIC_*` variables.
+- Keep authorization checks on the server; browser route guards are only a user-experience layer.
+- Use separate development/test and production databases for destructive integration testing.

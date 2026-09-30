@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { DeviceDTO, DeviceType } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { eq } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { devices } from '../db/schema.js';
 
 // Extend Express Request interface to include authenticated IoT device context
 /* eslint-disable @typescript-eslint/no-namespace */
@@ -50,9 +52,11 @@ export async function requireDeviceAuth(
     const cleanKey = rawKey.trim();
     const computedKeyHash = hashDeviceKey(cleanKey);
 
-    const device = await prisma.device.findUnique({
-      where: { deviceId: cleanDeviceId },
-    });
+    const [device] = await drizzleDb
+      .select()
+      .from(devices)
+      .where(eq(devices.deviceId, cleanDeviceId))
+      .limit(1);
 
     if (!device || device.keyHash !== computedKeyHash) {
       res.status(401).json({
@@ -72,10 +76,10 @@ export async function requireDeviceAuth(
 
     // Update lastSeenAt timestamp asynchronously
     const now = new Date();
-    await prisma.device.update({
-      where: { id: device.id },
-      data: { lastSeenAt: now },
-    });
+    await drizzleDb
+      .update(devices)
+      .set({ lastSeenAt: now, updatedAt: now })
+      .where(eq(devices.id, device.id));
 
     req.device = {
       id: device.id,

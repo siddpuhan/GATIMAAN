@@ -11,7 +11,9 @@ import {
   FootfallSnapshotDTO,
   REALTIME_EVENTS,
 } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { and, asc, count, desc, eq, gte, lt, lte } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { devices, footfallEvents, footfallSnapshots } from '../db/schema.js';
 import { eventBus } from '../events/eventBus.js';
 
 export class FootfallService {
@@ -24,18 +26,12 @@ export class FootfallService {
     startOfDay.setUTCHours(0, 0, 0, 0);
 
     const [countIn, countOut] = await Promise.all([
-      prisma.footfallEvent.count({
-        where: {
-          eventType: 'IN',
-          occurredAt: { gte: startOfDay },
-        },
-      }),
-      prisma.footfallEvent.count({
-        where: {
-          eventType: 'OUT',
-          occurredAt: { gte: startOfDay },
-        },
-      }),
+      drizzleDb.select({ value: count() }).from(footfallEvents)
+        .where(and(eq(footfallEvents.eventType, FootfallEventType.IN), gte(footfallEvents.occurredAt, startOfDay)))
+        .then(([row]) => row?.value ?? 0),
+      drizzleDb.select({ value: count() }).from(footfallEvents)
+        .where(and(eq(footfallEvents.eventType, FootfallEventType.OUT), gte(footfallEvents.occurredAt, startOfDay)))
+        .then(([row]) => row?.value ?? 0),
     ]);
 
     return Math.max(0, countIn - countOut);
@@ -53,14 +49,10 @@ export class FootfallService {
     const occurredAt = input.occurredAt ? new Date(input.occurredAt) : new Date();
 
     // 1. Check for existing event for idempotency
-    const existing = await prisma.footfallEvent.findUnique({
-      where: {
-        deviceId_clientEventId: {
-          deviceId: device.id,
-          clientEventId: input.clientEventId,
-        },
-      },
-    });
+    const [existing] = await drizzleDb.select().from(footfallEvents).where(and(
+      eq(footfallEvents.deviceId, device.id),
+      eq(footfallEvents.clientEventId, input.clientEventId),
+    )).limit(1);
 
     if (existing) {
       const currentOccupancy = await this.getCurrentOccupancy();
@@ -76,29 +68,18 @@ export class FootfallService {
     }
 
     // 2. Insert new event (wrapped in try-catch in case of race-condition unique collision)
-    let created;
-    try {
-      created = await prisma.footfallEvent.create({
-        data: {
+    const [created] = await drizzleDb.insert(footfallEvents).values({
           deviceId: device.id,
           clientEventId: input.clientEventId,
           eventType: input.eventType,
           occurredAt,
-          metadata: input.metadata ? JSON.parse(JSON.stringify(input.metadata)) : undefined,
-        },
-      });
-    } catch (err: unknown) {
-      // Handle Prisma P2002 unique constraint race condition
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      if (errorMsg.includes('Unique constraint') || (err as { code?: string })?.code === 'P2002') {
-        const duplicate = await prisma.footfallEvent.findUnique({
-          where: {
-            deviceId_clientEventId: {
-              deviceId: device.id,
-              clientEventId: input.clientEventId,
-            },
-          },
-        });
+          metadata: input.metadata ?? undefined,
+        }).onConflictDoNothing({ target: [footfallEvents.deviceId, footfallEvents.clientEventId] }).returning();
+    if (!created) {
+        const [duplicate] = await drizzleDb.select().from(footfallEvents).where(and(
+          eq(footfallEvents.deviceId, device.id),
+          eq(footfallEvents.clientEventId, input.clientEventId),
+        )).limit(1);
         const currentOccupancy = await this.getCurrentOccupancy();
         return {
           success: true,
@@ -109,8 +90,6 @@ export class FootfallService {
           isDuplicate: true,
           processedAt: new Date().toISOString(),
         };
-      }
-      throw err;
     }
 
     // 3. Compile hourly snapshot bucket for this event
@@ -159,40 +138,29 @@ export class FootfallService {
     for (const item of input.events) {
       const occurredAt = item.occurredAt ? new Date(item.occurredAt) : new Date();
 
-      const existing = await prisma.footfallEvent.findUnique({
-        where: {
-          deviceId_clientEventId: {
-            deviceId: device.id,
-            clientEventId: item.clientEventId,
-          },
-        },
-      });
+      const [existing] = await drizzleDb.select({ id: footfallEvents.id }).from(footfallEvents).where(and(
+        eq(footfallEvents.deviceId, device.id),
+        eq(footfallEvents.clientEventId, item.clientEventId),
+      )).limit(1);
 
       if (existing) {
         duplicates++;
         continue;
       }
 
-      try {
-        await prisma.footfallEvent.create({
-          data: {
+      const insertedRows = await drizzleDb.insert(footfallEvents).values({
             deviceId: device.id,
             clientEventId: item.clientEventId,
             eventType: item.eventType,
             occurredAt,
-            metadata: item.metadata ? JSON.parse(JSON.stringify(item.metadata)) : undefined,
-          },
-        });
+            metadata: item.metadata ?? undefined,
+          }).onConflictDoNothing({ target: [footfallEvents.deviceId, footfallEvents.clientEventId] }).returning({ id: footfallEvents.id });
+      if (insertedRows.length > 0) {
         inserted++;
         lastInsertedEventType = item.eventType;
         lastOccurredAt = occurredAt;
-      } catch (err: unknown) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        if (errorMsg.includes('Unique constraint') || (err as { code?: string })?.code === 'P2002') {
-          duplicates++;
-        } else {
-          throw err;
-        }
+      } else {
+        duplicates++;
       }
     }
 
@@ -231,20 +199,10 @@ export class FootfallService {
     startOfDay.setUTCHours(0, 0, 0, 0);
 
     const [eventsToday, latestEvent] = await Promise.all([
-      prisma.footfallEvent.findMany({
-        where: {
-          occurredAt: { gte: startOfDay },
-        },
-        select: {
-          eventType: true,
-          occurredAt: true,
-        },
-        orderBy: { occurredAt: 'asc' },
-      }),
-      prisma.footfallEvent.findFirst({
-        orderBy: { occurredAt: 'desc' },
-        select: { occurredAt: true },
-      }),
+      drizzleDb.select({ eventType: footfallEvents.eventType, occurredAt: footfallEvents.occurredAt })
+        .from(footfallEvents).where(gte(footfallEvents.occurredAt, startOfDay)).orderBy(asc(footfallEvents.occurredAt)),
+      drizzleDb.select({ occurredAt: footfallEvents.occurredAt }).from(footfallEvents)
+        .orderBy(desc(footfallEvents.occurredAt)).limit(1).then(([row]) => row),
     ]);
 
     let countIn = 0;
@@ -284,50 +242,36 @@ export class FootfallService {
     endOfHour.setUTCHours(endOfHour.getUTCHours() + 1);
 
     const [countIn, countOut] = await Promise.all([
-      prisma.footfallEvent.count({
-        where: {
-          eventType: 'IN',
-          occurredAt: { gte: startOfHour, lt: endOfHour },
-        },
-      }),
-      prisma.footfallEvent.count({
-        where: {
-          eventType: 'OUT',
-          occurredAt: { gte: startOfHour, lt: endOfHour },
-        },
-      }),
+      drizzleDb.select({ value: count() }).from(footfallEvents).where(and(
+        eq(footfallEvents.eventType, FootfallEventType.IN), gte(footfallEvents.occurredAt, startOfHour), lt(footfallEvents.occurredAt, endOfHour),
+      )).then(([row]) => row?.value ?? 0),
+      drizzleDb.select({ value: count() }).from(footfallEvents).where(and(
+        eq(footfallEvents.eventType, FootfallEventType.OUT), gte(footfallEvents.occurredAt, startOfHour), lt(footfallEvents.occurredAt, endOfHour),
+      )).then(([row]) => row?.value ?? 0),
     ]);
 
     const netOccupancy = Math.max(0, countIn - countOut);
 
     // Find existing snapshot for this hour bucket or create a new one
-    const existing = await prisma.footfallSnapshot.findFirst({
-      where: {
-        timestamp: startOfHour,
-      },
-    });
+    const [existing] = await drizzleDb.select().from(footfallSnapshots)
+      .where(eq(footfallSnapshots.timestamp, startOfHour)).limit(1);
 
     let snapshot;
     if (existing) {
-      snapshot = await prisma.footfallSnapshot.update({
-        where: { id: existing.id },
-        data: {
+      [snapshot] = await drizzleDb.update(footfallSnapshots).set({
           countIn,
           countOut,
           netOccupancy,
-        },
-      });
+        }).where(eq(footfallSnapshots.id, existing.id)).returning();
     } else {
-      snapshot = await prisma.footfallSnapshot.create({
-        data: {
+      [snapshot] = await drizzleDb.insert(footfallSnapshots).values({
           timestamp: startOfHour,
           hourOfDay: startOfHour.getUTCHours(),
           dayOfWeek: startOfHour.getUTCDay(),
           countIn,
           countOut,
           netOccupancy,
-        },
-      });
+        }).returning();
     }
 
     return {
@@ -355,24 +299,16 @@ export class FootfallService {
       // Non-blocking compilation
     }
 
-    let whereClause = {};
+    let dateFilter;
 
     if (dateStr) {
       const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
       const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
-      whereClause = {
-        timestamp: {
-          gte: startOfDay,
-          lte: endOfDay,
-        },
-      };
+      dateFilter = and(gte(footfallSnapshots.timestamp, startOfDay), lte(footfallSnapshots.timestamp, endOfDay));
     }
 
-    const snapshots = await prisma.footfallSnapshot.findMany({
-      where: whereClause,
-      orderBy: { timestamp: 'desc' },
-      take: 100,
-    });
+    const snapshots = await drizzleDb.select().from(footfallSnapshots)
+      .where(dateFilter).orderBy(desc(footfallSnapshots.timestamp)).limit(100);
 
     return snapshots.map((s) => ({
       id: s.id,
@@ -390,22 +326,10 @@ export class FootfallService {
    * Lists recent live footfall events with associated device details.
    */
   async listRecentEvents(limit = 20): Promise<FootfallEventWithDeviceDTO[]> {
-    const events = await prisma.footfallEvent.findMany({
-      take: limit,
-      orderBy: { occurredAt: 'desc' },
-      include: {
-        device: {
-          select: {
-            id: true,
-            deviceId: true,
-            name: true,
-            location: true,
-            deviceType: true,
-            isActive: true,
-            lastSeenAt: true,
-          },
-        },
-      },
+    const events = await drizzleDb.query.footfallEvents.findMany({
+      limit,
+      orderBy: [desc(footfallEvents.occurredAt)],
+      with: { device: true },
     });
 
     return events.map((e) => ({
@@ -434,11 +358,9 @@ export class FootfallService {
    * Lists registered IoT devices and their current operational status.
    */
   async listDevices(): Promise<DeviceDTO[]> {
-    const devices = await prisma.device.findMany({
-      orderBy: { createdAt: 'asc' },
-    });
+    const deviceRows = await drizzleDb.select().from(devices).orderBy(asc(devices.createdAt));
 
-    return devices.map((d) => ({
+    return deviceRows.map((d) => ({
       id: d.id,
       deviceId: d.deviceId,
       deviceType: d.deviceType as DeviceType,
@@ -453,4 +375,3 @@ export class FootfallService {
 }
 
 export const footfallService = new FootfallService();
-

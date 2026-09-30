@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/nextjs';
 import {
   CounterWithSessionDTO,
   CreateCounterInput,
@@ -9,8 +9,9 @@ import {
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { AlertBanner, LoadingState, EmptyState } from '../ui/FeedbackStates.js';
+import { MagnifyingGlass, Plus, X } from '@phosphor-icons/react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 export function CountersManagement() {
   const { getToken } = useAuth();
@@ -263,35 +264,40 @@ export function CountersManagement() {
   });
 
   return (
-    <div className="space-y-4">
-      {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight">Counters & Desks</h2>
-          <p className="text-xs text-slate-500">
+    <div className="mx-auto max-w-[1500px] space-y-6">
+      {/* Desk roster masthead and working controls */}
+      <section className="grid overflow-hidden border border-[var(--line-strong)] bg-[var(--surface-raised)] lg:grid-cols-[1fr_auto]">
+        <div className="p-6 sm:p-8">
+          <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--ink-soft)]">Configuration / physical operations</span>
+          <h2 className="mt-3 text-3xl font-black tracking-[-0.04em] text-[var(--ink)] sm:text-4xl">Counters and desks</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--ink-soft)]">
             Manage physical service counters and live operator desk shifts
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search counters..."
-            className="px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-slate-900 min-w-[200px]"
-          />
+        <div className="grid content-center gap-3 border-t border-[var(--line-strong)] bg-[var(--accent)] p-6 text-[var(--accent-ink)] lg:min-w-[360px] lg:border-l lg:border-t-0">
+          <label className="flex items-center gap-2 border border-black/25 bg-white/85 px-3.5 py-2.5 text-slate-950">
+            <MagnifyingGlass size={16} aria-hidden="true" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search counters"
+              className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-500"
+            />
+          </label>
 
           <Button
             variant="primary"
             size="md"
             onClick={handleOpenCreate}
-            icon={<span>+</span>}
+            icon={<Plus size={16} weight="bold" />}
+            fullWidth
           >
             Add Counter
           </Button>
         </div>
-      </div>
+      </section>
 
       {/* Error / Success Feedback */}
       {error && (
@@ -336,9 +342,9 @@ export function CountersManagement() {
           }
         />
       ) : (
-        <div className="overflow-x-auto border border-slate-200/90 rounded-2xl bg-white shadow-2xs">
-          <table className="w-full text-left text-xs text-slate-800">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200 tracking-wider">
+        <div className="overflow-x-auto border border-[var(--line-strong)] bg-[var(--surface-raised)]">
+          <table className="w-full text-left text-xs text-[var(--ink)]">
+            <thead className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[11px] font-bold uppercase tracking-wider text-[var(--ink-soft)]">
               <tr>
                 <th className="py-3 px-4">Desk #</th>
                 <th className="py-3 px-4">Desk Name</th>
@@ -469,7 +475,7 @@ export function CountersManagement() {
                 onClick={() => setShowModal(false)}
                 className="text-slate-400 hover:text-slate-700 p-1 text-sm rounded-lg"
               >
-                ✕
+                <X size={16} weight="bold" />
               </button>
             </div>
 

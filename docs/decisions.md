@@ -54,7 +54,7 @@ This log records all significant architectural, technological, and design decisi
 - **Status**: Accepted
 - **Date**: 2026-09-22 (Phase 1)
 - **Context**: A single consistent PostgreSQL database is needed from local development through production deployment without the overhead or friction of running local Docker containers.
-- **Decision**: Use a hosted Supabase PostgreSQL database project across development and deployment. The backend connects via standard `DATABASE_URL` / `DIRECT_URL` environment variables consumed by Prisma (in Phase 2). Do not use Docker or local container setups. Do not use Supabase Auth or Supabase Realtime client libraries; the database is accessed strictly as standard PostgreSQL.
+- **Decision**: Use the hosted Supabase PostgreSQL database across development and deployment. The backend connects through `DATABASE_URL` using Drizzle ORM and `pg`. Do not use Supabase Auth or Supabase Realtime client libraries; the database is accessed strictly as standard PostgreSQL.
 - **Consequences**:
   - Positive: Consistent database behavior across dev and prod, zero local Docker prerequisites, seamless remote management.
   - Negative: Requires internet connectivity for local backend database queries during development.

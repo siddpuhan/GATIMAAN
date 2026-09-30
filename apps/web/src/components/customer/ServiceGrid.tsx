@@ -8,6 +8,15 @@ import {
 import { ServiceCard } from './ServiceCard.js';
 import { getSocket } from '../../lib/socket.js';
 import { LoadingState, EmptyState, ErrorState } from '../ui/FeedbackStates.js';
+import {
+  Bank,
+  Buildings,
+  IdentificationBadge,
+  Lightning,
+  MagnifyingGlass,
+  SquaresFour,
+  X,
+} from '@phosphor-icons/react';
 
 interface ServiceGridProps {
   services: ServiceDTO[];
@@ -60,82 +69,15 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
 function renderCategoryIcon(id: string, className = 'w-5 h-5') {
   switch (id) {
     case 'revenue':
-      return (
-        <svg
-          className={className}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M3 21h18M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M12 3L2 10h20L12 3z"
-          />
-        </svg>
-      );
+      return <Bank className={className} weight="duotone" aria-hidden="true" />;
     case 'municipal':
-      return (
-        <svg
-          className={className}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-          />
-        </svg>
-      );
+      return <Buildings className={className} weight="duotone" aria-hidden="true" />;
     case 'utility':
-      return (
-        <svg
-          className={className}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-        </svg>
-      );
+      return <Lightning className={className} weight="duotone" aria-hidden="true" />;
     case 'citizen':
-      return (
-        <svg
-          className={className}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-          />
-        </svg>
-      );
+      return <IdentificationBadge className={className} weight="duotone" aria-hidden="true" />;
     default:
-      return (
-        <svg
-          className={className}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-        </svg>
-      );
+      return <SquaresFour className={className} weight="duotone" aria-hidden="true" />;
   }
 }
 
@@ -243,155 +185,63 @@ export function ServiceGrid({
   }
 
   return (
-    <div className="space-y-8">
-      {/* Search & Filter Header (Wide Layout) */}
-      <div className="bg-white border border-[#B8AEA4] rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-black text-[#0B1730] tracking-tight">
-              Department Service Catalogues
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
-              Browse public services across MP Online departments and issue a digital queue pass.
-            </p>
-          </div>
-
-          <div className="relative max-w-md w-full">
+    <div className="grid overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] shadow-[var(--shadow-small)] lg:grid-cols-[17rem_1fr]">
+      <aside className="border-b border-[var(--line)] bg-[var(--surface-muted)] p-5 lg:border-b-0 lg:border-r lg:p-6">
+        <div className="lg:sticky lg:top-28">
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-[var(--ink-soft)]">Find a service</p>
+          <div className="relative mt-4">
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by service or certificate (e.g. Domicile, Aadhaar, Caste)..."
-              className="w-full pl-10 pr-9 py-2.5 bg-[#F8FAFC] border border-slate-300 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-[#0B1730] focus:border-[#0B1730] transition shadow-2xs"
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search services"
+              className="w-full rounded-none border border-[var(--line)] bg-[var(--surface-raised)] py-3 pl-10 pr-9 text-xs text-[var(--ink)] placeholder:text-[var(--ink-soft)] focus:border-[var(--accent-strong)]"
             />
-            <svg
-              className="w-4 h-4 text-slate-400 absolute left-3.5 top-3"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-xs p-1 cursor-pointer"
-                aria-label="Clear search"
-              >
-                ✕
-              </button>
-            )}
+            <MagnifyingGlass className="absolute left-3.5 top-3.5 text-[var(--ink-soft)]" size={16} />
+            {searchQuery ? <button type="button" onClick={() => setSearchQuery('')} className="absolute right-3 top-3 grid h-5 w-5 place-items-center text-[var(--ink-soft)]" aria-label="Clear search"><X size={13} weight="bold" /></button> : null}
+          </div>
+
+          <nav className="mt-6 grid gap-1" aria-label="Service departments">
+            <button type="button" onClick={() => setSelectedCategoryTab('all')} className={`flex items-center justify-between rounded-none px-3 py-2.5 text-left text-xs font-medium ${selectedCategoryTab === 'all' ? 'bg-[var(--ink)] text-[var(--page)]' : 'text-[var(--ink-soft)] hover:bg-[var(--surface-raised)] hover:text-[var(--ink)]'}`}>
+              <span className="inline-flex items-center gap-2"><SquaresFour size={16} weight="duotone" />All services</span><span>{services.length}</span>
+            </button>
+            {CATEGORY_DEFINITIONS.map((category) => {
+              const count = services.filter((service) => category.codes.includes(service.code)).length;
+              if (count === 0) return null;
+              return <button key={category.id} type="button" onClick={() => setSelectedCategoryTab(category.id)} className={`flex items-center justify-between rounded-none px-3 py-2.5 text-left text-xs font-medium ${selectedCategoryTab === category.id ? 'bg-[var(--ink)] text-[var(--page)]' : 'text-[var(--ink-soft)] hover:bg-[var(--surface-raised)] hover:text-[var(--ink)]'}`}><span className="inline-flex items-center gap-2">{renderCategoryIcon(category.id, 'w-4 h-4')}<span>{category.name.replace(' Services', '')}</span></span><span>{count}</span></button>;
+            })}
+          </nav>
+
+          <div className="mt-8 hidden rounded-xl bg-[var(--accent-soft)] p-4 text-xs leading-relaxed text-[var(--ink-soft)] lg:block">
+            A token holds your position while you travel to the service centre.
           </div>
         </div>
+      </aside>
 
-        {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
-          <button
-            type="button"
-            onClick={() => setSelectedCategoryTab('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-              selectedCategoryTab === 'all'
-                ? 'bg-[#0B1730] text-white shadow-2xs'
-                : 'bg-[#F4F7FA] text-slate-700 hover:bg-slate-200 border border-slate-200'
-            }`}
-          >
-            All Departments ({services.length})
-          </button>
-          {CATEGORY_DEFINITIONS.map((cat) => {
-            const count = services.filter((s) => cat.codes.includes(s.code)).length;
-            if (count === 0) return null;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategoryTab(cat.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
-                  selectedCategoryTab === cat.id
-                    ? 'bg-[#0B1730] text-white shadow-2xs'
-                    : 'bg-[#F4F7FA] text-slate-700 hover:bg-slate-200 border border-slate-200'
-                }`}
-              >
-                <span className="shrink-0">{renderCategoryIcon(cat.id, 'w-3.5 h-3.5')}</span>
-                <span>{cat.name}</span>
-                <span className="text-[10px] opacity-75">({count})</span>
-              </button>
-            );
-          })}
+      <div className="p-5 sm:p-7 lg:p-9">
+        <div className="mb-9 flex flex-col gap-3 border-b border-[var(--line)] pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div><h2 className="text-2xl font-medium tracking-[-0.035em] text-[var(--ink)] sm:text-3xl">Available services</h2><p className="mt-2 text-sm text-[var(--ink-soft)]">Select a service to request your live queue pass.</p></div>
+          <p className="text-xs font-medium text-[var(--ink-soft)]">{filteredServices.length} results</p>
         </div>
-      </div>
 
-      {/* Grouped Category Sections */}
-      {groupedCategories.length === 0 ? (
-        <EmptyState
-          title="No matching services found"
-          message={
-            searchQuery
-              ? `No services matching "${searchQuery}". Try a different keyword.`
-              : 'No services are currently available in this department.'
-          }
-          action={
-            searchQuery || selectedCategoryTab !== 'all'
-              ? {
-                  label: 'Reset Filters',
-                  onClick: () => {
-                    setSearchQuery('');
-                    setSelectedCategoryTab('all');
-                  },
-                }
-              : undefined
-          }
-        />
-      ) : (
-        <div className="space-y-12">
-          {groupedCategories.map((category) => (
-            <section key={category.id} className="space-y-6">
-              {/* Unified Category Header */}
-              <div className="space-y-2 pb-3 border-b border-[#B8AEA4] px-0.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-9 h-9 rounded-lg bg-[#0B1220]/5 border border-[#B8AEA4] flex items-center justify-center shrink-0 text-[#0B1220]"
-                      aria-hidden="true"
-                    >
-                      {renderCategoryIcon(category.id, 'w-5 h-5')}
-                    </div>
-                    <h3 className="text-xl sm:text-2xl font-bold text-[#0B1220] tracking-tight">
-                      {category.name}
-                    </h3>
-                  </div>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0B1220] text-white border border-[#0B1220] shadow-2xs shrink-0">
-                    {category.services.length} {category.services.length === 1 ? 'Service' : 'Services'}
-                  </span>
+        {groupedCategories.length === 0 ? (
+          <EmptyState title="No matching services found" message={searchQuery ? `No services matching "${searchQuery}". Try another keyword.` : 'No services are available in this department.'} action={searchQuery || selectedCategoryTab !== 'all' ? { label: 'Reset filters', onClick: () => { setSearchQuery(''); setSelectedCategoryTab('all'); } } : undefined} />
+        ) : (
+          <div className="space-y-12">
+            {groupedCategories.map((category) => (
+              <section key={category.id} className="space-y-5">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-none bg-[var(--accent-soft)] text-[var(--positive)]">{renderCategoryIcon(category.id, 'w-5 h-5')}</div>
+                  <div><h3 className="text-xl font-semibold text-[var(--ink)]">{category.name}</h3><p className="mt-1 text-xs text-[var(--ink-soft)]"><span className="font-medium text-[var(--ink)]">{category.hindiName}</span> / {category.description}</p></div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-700 font-normal leading-relaxed pl-12">
-                  {category.hindiName} · {category.description}
-                </p>
-              </div>
-
-              {/* Service Cards Grid for Category (Wide 3-Column Desktop Grid) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 xl:gap-6 items-stretch">
-                {category.services.map((service) => (
-                  <ServiceCard
-                    key={service.id}
-                    service={service}
-                    waitingCount={telemetryMap[service.id]?.waitingCount}
-                    estimatedWaitSeconds={telemetryMap[service.id]?.estimatedWaitSeconds}
-                    isIssuing={issuingServiceId === service.id}
-                    onIssueTicket={onIssueTicket}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+                <div className="grid items-stretch gap-4 xl:grid-cols-2">
+                  {category.services.map((service) => <ServiceCard key={service.id} service={service} waitingCount={telemetryMap[service.id]?.waitingCount} estimatedWaitSeconds={telemetryMap[service.id]?.estimatedWaitSeconds} isIssuing={issuingServiceId === service.id} onIssueTicket={onIssueTicket} />)}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

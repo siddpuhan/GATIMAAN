@@ -1,17 +1,21 @@
 import { CreateServiceInput, UpdateServiceInput, ServiceDTO, REALTIME_EVENTS } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { asc, eq } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { services } from '../db/schema.js';
 import { NotFoundError, ConflictError } from '../errors/appErrors.js';
 import { eventBus } from '../events/eventBus.js';
 
 export class ServicesService {
   async listServices(includeInactive = true): Promise<ServiceDTO[]> {
-    const where = includeInactive ? {} : { isActive: true };
-    const services = await prisma.service.findMany({
-      where,
-      orderBy: [{ priority: 'asc' }, { code: 'asc' }],
-    });
+    const rows = includeInactive
+      ? await drizzleDb.select().from(services).orderBy(asc(services.priority), asc(services.code))
+      : await drizzleDb
+          .select()
+          .from(services)
+          .where(eq(services.isActive, true))
+          .orderBy(asc(services.priority), asc(services.code));
 
-    return services.map((s) => ({
+    return rows.map((s) => ({
       id: s.id,
       code: s.code,
       name: s.name,
@@ -26,9 +30,11 @@ export class ServicesService {
   }
 
   async getServiceById(id: string): Promise<ServiceDTO> {
-    const service = await prisma.service.findUnique({
-      where: { id },
-    });
+    const [service] = await drizzleDb
+      .select()
+      .from(services)
+      .where(eq(services.id, id))
+      .limit(1);
 
     if (!service) {
       throw new NotFoundError(`Service with ID '${id}' not found`);
@@ -49,16 +55,20 @@ export class ServicesService {
   }
 
   async createService(data: CreateServiceInput): Promise<ServiceDTO> {
-    const existingCode = await prisma.service.findUnique({
-      where: { code: data.code },
-    });
+    const [existingCode] = await drizzleDb
+      .select({ id: services.id })
+      .from(services)
+      .where(eq(services.code, data.code))
+      .limit(1);
 
     if (existingCode) {
       throw new ConflictError(`Service with code '${data.code}' already exists`);
     }
 
-    const service = await prisma.service.create({
-      data: {
+    const now = new Date();
+    const [service] = await drizzleDb
+      .insert(services)
+      .values({
         code: data.code,
         name: data.name,
         description: data.description ?? null,
@@ -66,8 +76,10 @@ export class ServicesService {
         avgDurationMinutes: data.avgDurationMinutes ?? 15,
         priority: data.priority ?? 1,
         isActive: data.isActive ?? true,
-      },
-    });
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
 
     const dto: ServiceDTO = {
       id: service.id,
@@ -94,17 +106,19 @@ export class ServicesService {
     await this.getServiceById(id);
 
     if (data.code) {
-      const existing = await prisma.service.findUnique({
-        where: { code: data.code },
-      });
+      const [existing] = await drizzleDb
+        .select({ id: services.id })
+        .from(services)
+        .where(eq(services.code, data.code))
+        .limit(1);
       if (existing && existing.id !== id) {
         throw new ConflictError(`Service with code '${data.code}' already exists`);
       }
     }
 
-    const updated = await prisma.service.update({
-      where: { id },
-      data: {
+    const [updated] = await drizzleDb
+      .update(services)
+      .set({
         ...(data.code !== undefined && { code: data.code }),
         ...(data.name !== undefined && { name: data.name }),
         ...(data.description !== undefined && { description: data.description }),
@@ -112,8 +126,10 @@ export class ServicesService {
         ...(data.avgDurationMinutes !== undefined && { avgDurationMinutes: data.avgDurationMinutes }),
         ...(data.priority !== undefined && { priority: data.priority }),
         ...(data.isActive !== undefined && { isActive: data.isActive }),
-      },
-    });
+        updatedAt: new Date(),
+      })
+      .where(eq(services.id, id))
+      .returning();
 
     const dto: ServiceDTO = {
       id: updated.id,
@@ -139,10 +155,11 @@ export class ServicesService {
   async setServiceStatus(id: string, isActive: boolean): Promise<ServiceDTO> {
     await this.getServiceById(id);
 
-    const updated = await prisma.service.update({
-      where: { id },
-      data: { isActive },
-    });
+    const [updated] = await drizzleDb
+      .update(services)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(services.id, id))
+      .returning();
 
     const dto: ServiceDTO = {
       id: updated.id,

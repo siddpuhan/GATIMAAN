@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * QueueMetric (Phase U1): consistent presentation for the citizen queue
- * numbers that matter — queue position, estimated wait, desk number.
+ * numbers that matter - queue position, estimated wait, desk number.
  * Numeric emphasis with a small uppercase label, designed to remain legible
  * at 320px width (stacks in a 3-col grid on mobile, larger on desktop).
  */

@@ -1,8 +1,9 @@
 import React from 'react';
-import { useUser, SignedIn, SignedOut, RedirectToSignIn } from '@clerk/clerk-react';
+import { useUser, Show, RedirectToSignIn } from '@clerk/nextjs';
 import { UserRole } from '@gatimaan/shared';
 import { Link, Navigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card.js';
+import { ArrowLeft } from '@phosphor-icons/react';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -23,7 +24,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
 
   return (
     <>
-      <SignedIn>
+      <Show when="signed-in">
         {(() => {
           const rawRole = (user?.publicMetadata as { role?: string })?.role;
           const normalized = rawRole?.toUpperCase();
@@ -61,7 +62,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
                         to="/"
                         className="inline-flex items-center justify-center px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition shadow-xs"
                       >
-                        ← Return to Citizen Portal
+                        <ArrowLeft size={15} weight="bold" /> Return to Citizen Portal
                       </Link>
                     </div>
                   </CardContent>
@@ -72,10 +73,10 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
 
           return <>{children}</>;
         })()}
-      </SignedIn>
-      <SignedOut>
+      </Show>
+      <Show when="signed-out">
         <RedirectToSignIn />
-      </SignedOut>
+      </Show>
     </>
   );
 }

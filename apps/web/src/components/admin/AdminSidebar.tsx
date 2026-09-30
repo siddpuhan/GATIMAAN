@@ -1,7 +1,20 @@
 import React, { useMemo } from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { useUser } from '@clerk/clerk-react';
+import { useUser } from '@clerk/nextjs';
 import { UserRole } from '@gatimaan/shared';
+import {
+  ArrowSquareOut,
+  ChartBar,
+  ChartDonut,
+  FlowArrow,
+  Gauge,
+  GearSix,
+  Queue,
+  Storefront,
+  TrendUp,
+  UsersThree,
+  X,
+} from '@phosphor-icons/react';
 
 interface AdminSidebarProps {
   isOpen: boolean;
@@ -11,7 +24,7 @@ interface AdminSidebarProps {
 interface NavItem {
   name: string;
   path: string;
-  icon: string;
+  icon: React.ElementType;
   exact?: boolean;
 }
 
@@ -24,29 +37,29 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
-      { name: 'Overview', path: '/admin', icon: '📊', exact: true },
-      { name: 'Queue Desk', path: '/admin/queue', icon: '🪑' },
+      { name: 'Overview', path: '/admin', icon: Gauge, exact: true },
+      { name: 'Queue Desk', path: '/admin/queue', icon: Queue },
     ],
   },
   {
     groupName: 'CONFIGURE',
     items: [
-      { name: 'Services', path: '/admin/services', icon: '📋' },
-      { name: 'Counters & Desks', path: '/admin/counters', icon: '🏢' },
+      { name: 'Services', path: '/admin/services', icon: Storefront },
+      { name: 'Counters & Desks', path: '/admin/counters', icon: UsersThree },
     ],
   },
   {
     groupName: 'INSIGHT',
     items: [
-      { name: 'Footfall', path: '/admin/footfall', icon: '👥' },
-      { name: 'Analytics', path: '/admin/analytics', icon: '📈' },
-      { name: 'Predictions', path: '/admin/predictions', icon: '🔮' },
+      { name: 'Footfall', path: '/admin/footfall', icon: ChartDonut },
+      { name: 'Analytics', path: '/admin/analytics', icon: ChartBar },
+      { name: 'Predictions', path: '/admin/predictions', icon: TrendUp },
     ],
   },
   {
     groupName: 'SYSTEM',
     items: [
-      { name: 'Settings', path: '/admin/settings', icon: '⚙️' },
+      { name: 'Settings', path: '/admin/settings', icon: GearSix },
     ],
   },
 ];
@@ -55,7 +68,7 @@ const OPERATOR_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
-      { name: 'Queue Desk', path: '/admin/queue', icon: '🪑' },
+      { name: 'Queue Desk', path: '/admin/queue', icon: Queue },
     ],
   },
 ];
@@ -85,15 +98,15 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:sticky lg:top-[57px] lg:h-[calc(100vh-57px)] lg:shrink-0 lg:z-20 ${
+        className={`fixed bottom-0 left-0 top-0 z-50 flex w-64 flex-col border-r border-white/10 bg-[var(--navy)] text-slate-200 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:z-20 lg:h-[100dvh] lg:shrink-0 lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
         <div className="p-4 sm:p-5 border-b border-slate-800/80 flex items-center justify-between">
           <Link to={homePath} className="flex items-center gap-2.5 group" onClick={onCloseMobile}>
-            <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 text-white flex items-center justify-center font-black text-sm group-hover:bg-slate-700 transition">
-              G
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-white/10 text-white transition group-hover:bg-white/15">
+              <FlowArrow size={21} weight="bold" />
             </div>
             <div>
               <span className="font-black text-white text-sm tracking-tight block leading-tight">
@@ -112,7 +125,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
             className="lg:hidden p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
             aria-label="Close sidebar navigation"
           >
-            ✕
+            <X size={17} weight="bold" />
           </button>
         </div>
 
@@ -125,8 +138,9 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
               </span>
 
               <div className="space-y-0.5">
-                {group.items.map((item) => (
-                  <NavLink
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return <NavLink
                     key={item.path}
                     to={item.path}
                     end={item.exact}
@@ -134,17 +148,15 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
                     className={({ isActive }) =>
                       `flex items-center gap-2.5 px-3 py-2 rounded-xl font-medium transition ${
                         isActive
-                          ? 'bg-slate-800 text-white font-bold border border-slate-700/60 shadow-2xs'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-900/80'
+                          ? 'bg-white/12 text-white font-bold border border-white/10 shadow-2xs'
+                          : 'text-slate-400 hover:text-white hover:bg-white/6'
                       }`
                     }
                   >
-                    <span className="text-sm opacity-80" aria-hidden="true">
-                      {item.icon}
-                    </span>
+                    <Icon size={17} weight="duotone" aria-hidden="true" />
                     <span className="truncate">{item.name}</span>
-                  </NavLink>
-                ))}
+                  </NavLink>;
+                })}
               </div>
             </div>
           ))}
@@ -156,7 +168,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
             to="/"
             className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 border border-slate-800 text-slate-300 hover:text-white transition text-[11px]"
           >
-            <span>← Citizen Portal</span>
+            <span className="inline-flex items-center gap-2"><ArrowSquareOut size={15} />Citizen portal</span>
             <span className="font-mono text-[10px] text-slate-400">Public</span>
           </Link>
         </div>

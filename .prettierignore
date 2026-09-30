@@ -1,9 +1,0 @@
-node_modules
-dist
-build
-coverage
-src/generated
-**/generated/**
-package-lock.json
-*.log
-.DS_Store

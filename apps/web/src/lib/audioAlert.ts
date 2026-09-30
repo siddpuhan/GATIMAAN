@@ -66,7 +66,7 @@ export async function playYourTurnSound(): Promise<void> {
       osc.stop(now + note.time + note.dur + 0.05);
     }
   } catch (err) {
-    // Graceful fallback — do not interrupt application flow
+    // Graceful fallback - do not interrupt application flow
     console.debug('[GATIMAAN Audio] Turn chime suppressed by browser policy:', err);
   }
 }

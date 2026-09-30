@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * Standard citizen page width container (Phase U1 foundation).
- * Citizen pages are information-dense but calm — one shared max-width,
+ * Citizen pages are information-dense but calm - one shared max-width,
  * consistent horizontal padding, and a vertical rhythm of space-y-6.
  */
 export function PageContainer({

@@ -1,8 +1,10 @@
 import React from 'react';
-import { useUser, UserButton } from '@clerk/clerk-react';
+import { useUser, UserButton } from '@clerk/nextjs';
 import { useSocketConnection } from '../../hooks/useSocketConnection.js';
 import { Badge } from '../ui/Badge.js';
 import { NotificationCenter } from '../citizen/NotificationCenter.js';
+import { List } from '@phosphor-icons/react';
+import { ThemeToggle } from '../theme/ThemeToggle.js';
 
 interface AdminTopHeaderProps {
   title: string;
@@ -23,33 +25,25 @@ export function AdminTopHeader({
   const roleDisplay = ((user?.publicMetadata as { role?: string })?.role || 'ADMIN').toUpperCase();
 
   return (
-    <header className="bg-white border-b border-slate-200 py-3 px-4 sm:px-6 sticky top-0 z-30 shadow-2xs">
-      <div className="flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_94%,transparent)] px-4 py-3 backdrop-blur-xl sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-4">
         {/* Left: Mobile Toggle & Page Title */}
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onToggleMobileSidebar}
-            className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
+            className="rounded-xl border border-[var(--line)] p-2 text-[var(--ink-soft)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] lg:hidden"
             aria-label="Toggle admin sidebar"
           >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              strokeWidth="2"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
+            <List size={18} weight="bold" />
           </button>
 
           <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
+            <h1 className="text-base font-bold leading-tight tracking-tight text-[var(--ink)] sm:text-lg">
               {title}
             </h1>
             {description && (
-              <p className="text-[11px] text-slate-500 hidden sm:block leading-none mt-0.5">
+              <p className="mt-0.5 hidden text-[11px] leading-none text-[var(--ink-soft)] sm:block">
                 {description}
               </p>
             )}
@@ -59,7 +53,7 @@ export function AdminTopHeader({
         {/* Right: Live Status, Notifications & Account Profile Area */}
         <div className="flex items-center gap-3 sm:gap-4">
           {/* Live System Indicator */}
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+          <div className="hidden items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-soft)] sm:flex">
             <span
               className={`w-2 h-2 rounded-full ${
                 connected
@@ -69,22 +63,24 @@ export function AdminTopHeader({
                   : 'bg-slate-400'
               }`}
             />
-            <span>{connected ? 'System Online' : liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}</span>
+            <span>{connected ? 'System online' : liveState === 'reconnecting' ? 'Reconnecting...' : 'Offline'}</span>
           </div>
 
           {/* Quick Notification Bell */}
           <NotificationCenter />
 
-          <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+          <ThemeToggle compact />
+
+          <div className="hidden h-5 w-px bg-[var(--line)] sm:block" />
 
           {/* Account Profile Summary */}
           <div className="flex items-center gap-2.5">
             <div className="hidden md:flex flex-col text-right">
-              <span className="text-xs font-bold text-slate-900 leading-tight">
+              <span className="text-xs font-bold leading-tight text-[var(--ink)]">
                 {operatorName}
               </span>
               <div className="flex items-center justify-end gap-1.5 mt-0.5">
-                <span className="text-[10px] text-slate-500 truncate max-w-[120px]">
+                <span className="max-w-[120px] truncate text-[10px] text-[var(--ink-soft)]">
                   {operatorEmail}
                 </span>
                 <Badge variant="navy" size="sm" className="text-[9px] px-1 py-0 uppercase">
@@ -93,7 +89,7 @@ export function AdminTopHeader({
               </div>
             </div>
 
-            <UserButton afterSignOutUrl="/" />
+            <UserButton />
           </div>
         </div>
       </div>

@@ -5,8 +5,11 @@ import {
   PredictionSummaryDTO,
   RecalculatePredictionResponseDTO,
   REALTIME_EVENTS,
+  TicketStatus,
 } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { and, asc, count, desc, eq, gte, isNull, lte } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { counterSessions, footfallSnapshots, predictionSnapshots, services, tickets } from '../db/schema.js';
 import { etaService } from './etaService.js';
 import { eventBus } from '../events/eventBus.js';
 
@@ -23,25 +26,15 @@ export class PredictionService {
     const targetDayOfWeek = targetDate.getUTCDay();
 
     // 1. Fetch matching historical snapshots for (targetHour, targetDayOfWeek)
-    const matchingDaySnapshots = await prisma.footfallSnapshot.findMany({
-      where: {
-        hourOfDay: targetHour,
-        dayOfWeek: targetDayOfWeek,
-      },
-      orderBy: { timestamp: 'desc' },
-      take: 8,
-      select: { countIn: true },
-    });
+    const matchingDaySnapshots = await drizzleDb.select({ countIn: footfallSnapshots.countIn })
+      .from(footfallSnapshots)
+      .where(and(eq(footfallSnapshots.hourOfDay, targetHour), eq(footfallSnapshots.dayOfWeek, targetDayOfWeek)))
+      .orderBy(desc(footfallSnapshots.timestamp)).limit(8);
 
     // 2. Fetch general hour snapshots for targetHour across all days
-    const generalHourSnapshots = await prisma.footfallSnapshot.findMany({
-      where: {
-        hourOfDay: targetHour,
-      },
-      orderBy: { timestamp: 'desc' },
-      take: 12,
-      select: { countIn: true },
-    });
+    const generalHourSnapshots = await drizzleDb.select({ countIn: footfallSnapshots.countIn })
+      .from(footfallSnapshots).where(eq(footfallSnapshots.hourOfDay, targetHour))
+      .orderBy(desc(footfallSnapshots.timestamp)).limit(12);
 
     // Case A: Sufficient matching day-of-week historical data (>= 3 samples)
     if (matchingDaySnapshots.length >= 3) {
@@ -192,27 +185,15 @@ export class PredictionService {
     // 1. Gather live queue state and active counters
     const [waitingCount, activeCountersCount, servingTickets, recentStats, forecastedFootfall] =
       await Promise.all([
-        prisma.ticket.count({
-          where: {
-            serviceId,
-            status: 'WAITING',
-          },
-        }),
-        prisma.counterSession.count({
-          where: {
-            isActive: true,
-            endedAt: null,
-          },
-        }),
-        prisma.ticket.findMany({
-          where: {
-            serviceId,
-            status: 'SERVING',
-          },
-          select: {
-            servedAt: true,
-          },
-        }),
+        drizzleDb.select({ value: count() }).from(tickets).where(and(
+          eq(tickets.serviceId, serviceId), eq(tickets.status, TicketStatus.WAITING),
+        )).then(([row]) => row?.value ?? 0),
+        drizzleDb.select({ value: count() }).from(counterSessions).where(and(
+          eq(counterSessions.isActive, true), isNull(counterSessions.endedAt),
+        )).then(([row]) => row?.value ?? 0),
+        drizzleDb.select({ servedAt: tickets.servedAt }).from(tickets).where(and(
+          eq(tickets.serviceId, serviceId), eq(tickets.status, TicketStatus.SERVING),
+        )),
         etaService.getRecentServiceDuration(serviceId),
         this.predictNextHourFootfall(serviceId, now),
       ]);
@@ -270,10 +251,8 @@ export class PredictionService {
    * and dispatches realtime update events over the in-process event bus.
    */
   async recalculateAllPredictions(): Promise<RecalculatePredictionResponseDTO> {
-    const activeServices = await prisma.service.findMany({
-      where: { isActive: true },
-      orderBy: { priority: 'asc' },
-    });
+    const activeServices = await drizzleDb.select().from(services)
+      .where(eq(services.isActive, true)).orderBy(asc(services.priority));
 
     const predictions: PredictionSummaryDTO[] = [];
     const now = new Date();
@@ -283,15 +262,13 @@ export class PredictionService {
       predictions.push(pred);
 
       // Persist to database (safe insert)
-      await prisma.predictionSnapshot.create({
-        data: {
+      await drizzleDb.insert(predictionSnapshots).values({
           serviceId: service.id,
           timestamp: now,
           predictedWaitSeconds: pred.predictedWaitSeconds,
           predictedFootfall: pred.forecastedFootfallNextHour,
           demandLevel: pred.demandLevel,
           recommendation: pred.recommendation,
-        },
       });
 
       // Post-transaction realtime event emission
@@ -315,10 +292,8 @@ export class PredictionService {
    * Retrieves the latest active predictions across all active services.
    */
   async getLatestPredictions(): Promise<PredictionSummaryDTO[]> {
-    const activeServices = await prisma.service.findMany({
-      where: { isActive: true },
-      orderBy: { priority: 'asc' },
-    });
+    const activeServices = await drizzleDb.select().from(services)
+      .where(eq(services.isActive, true)).orderBy(asc(services.priority));
 
     const predictions: PredictionSummaryDTO[] = [];
     for (const service of activeServices) {
@@ -333,31 +308,21 @@ export class PredictionService {
    * Lists historical prediction snapshot records with optional date / service filtering.
    */
   async listSnapshots(query: GetPredictionQueryInput): Promise<PredictionSnapshotDTO[]> {
-    let whereClause: Record<string, unknown> = {};
+    const filters = [];
 
-    if (query.serviceId) {
-      whereClause.serviceId = query.serviceId;
-    }
+    if (query.serviceId) filters.push(eq(predictionSnapshots.serviceId, query.serviceId));
 
     if (query.date) {
       const startOfDay = new Date(`${query.date}T00:00:00.000Z`);
       const endOfDay = new Date(`${query.date}T23:59:59.999Z`);
-      whereClause = {
-        ...whereClause,
-        timestamp: {
-          gte: startOfDay,
-          lte: endOfDay,
-        },
-      };
+      filters.push(gte(predictionSnapshots.timestamp, startOfDay), lte(predictionSnapshots.timestamp, endOfDay));
     }
 
-    const snapshots = await prisma.predictionSnapshot.findMany({
-      where: whereClause,
-      include: {
-        service: true,
-      },
-      orderBy: { timestamp: 'desc' },
-      take: 100,
+    const snapshots = await drizzleDb.query.predictionSnapshots.findMany({
+      where: filters.length > 0 ? and(...filters) : undefined,
+      with: { service: true },
+      orderBy: [desc(predictionSnapshots.timestamp)],
+      limit: 100,
     });
 
     return snapshots.map((s) => ({

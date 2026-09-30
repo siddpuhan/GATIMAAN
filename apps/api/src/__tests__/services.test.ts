@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { servicesRouter } from '../routes/services.js';
 import { errorHandler } from '../middleware/errorHandler.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 
 function createAdminApp() {
   const app = express();
@@ -50,15 +50,15 @@ describe('Services API Integration Tests', () => {
   after(async () => {
     // Cleanup any test services created
     if (createdServiceId) {
-      await prisma.service.deleteMany({
+      await testDb.service.deleteMany({
         where: { id: createdServiceId },
       });
     }
-    await prisma.service.deleteMany({
+    await testDb.service.deleteMany({
       where: { code: testServiceCode },
     });
     // Cleanup test user
-    await prisma.user.deleteMany({
+    await testDb.user.deleteMany({
       where: { clerkUserId: { in: ['test_admin_services', 'test_cust_services'] } },
     });
   });
@@ -180,7 +180,7 @@ describe('Services API Integration Tests', () => {
     assert.equal(res.body.isActive, false);
 
     // Verify database state
-    const dbRecord = await prisma.service.findUnique({
+    const dbRecord = await testDb.service.findUnique({
       where: { id: createdServiceId },
     });
     assert.equal(dbRecord?.isActive, false);
@@ -195,7 +195,7 @@ describe('Services API Integration Tests', () => {
 
   it('should allow public/operator to GET /api/services/:id/queue and return queue metrics', async () => {
     const app = createApp();
-    const activeService = await prisma.service.findFirst({ where: { isActive: true } });
+    const activeService = await testDb.service.findFirst({ where: { isActive: true } });
     assert.ok(activeService);
 
     const res = await request(app).get(`/api/services/${activeService.id}/queue`);

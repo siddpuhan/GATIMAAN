@@ -9,21 +9,21 @@ This document is the **standing contract and mandatory guardrail set** for every
 GATIMAAN is built strictly as a **modular monolith**. Do not turn this project into microservices, distributed services, or complex service meshes.
 
 ```
-React / Vite Web (@gatimaan/web)
+Next.js / React Web (@gatimaan/web)
         │
         ▼ (HTTP REST + Socket.IO)
 Express API + Socket.IO (@gatimaan/api)
         │
-        ▼ (SQL / Prisma Driver Adapter)
+        ▼ (SQL / Drizzle ORM + pg Pool)
    PostgreSQL
         ▲
         │ (HTTPS POST)
 ESP32 Gate Controller (firmware/gatimaan-gate)
 ```
 
-- **Web Frontend**: React + Vite (SPA) with Tailwind CSS v4.
+- **Web Frontend**: Next.js + React with Tailwind CSS v4.
 - **Backend**: Express API + Socket.IO server running as a single unified process.
-- **Database**: PostgreSQL accessed via Prisma 7.
+- **Database**: Existing Supabase PostgreSQL accessed via Drizzle ORM and `pg`.
 - **Hardware Integration**: ESP32 microcontroller communicating via standard HTTPS POST requests.
 - **Shared Code**: `@gatimaan/shared` package for types, enums, interfaces, and schemas.
 
@@ -31,7 +31,7 @@ ESP32 Gate Controller (firmware/gatimaan-gate)
 
 ## 2. Core Architectural & Code Rules
 
-1. **Routes never call Prisma directly**: Route handlers (controllers) validate request inputs and delegate to service layer methods.
+1. **Routes never call Drizzle directly**: Route handlers (controllers) validate request inputs and delegate to service layer methods.
 2. **Services never access `req`/`res`**: Service layer methods accept pure TypeScript parameters and return data or throw typed application errors. They must be completely decoupled from HTTP transport.
 3. **Business logic belongs in `service.ts`**: Never put business rules, queue state mutations, or calculations inside route handlers, middleware, or database scripts.
 4. **Scope boundary discipline**: Do not edit files outside the paths explicitly specified in the assigned task.
@@ -42,12 +42,12 @@ ESP32 Gate Controller (firmware/gatimaan-gate)
 9. **Tailwind CSS v4 CSS-based configuration**: Use the modern `@import "tailwindcss";` CSS-based theme configuration. Do not generate a Tailwind v3 `tailwind.config.js` file.
 10. **Pure TypeScript prediction engine**: Queue wait-time and footfall prediction logic must be pure TypeScript statistical and rule-based calculations (`predictNextHourFootfall()`, `estimateWaitSeconds()`, `demandLevel()`, `recommendation()`).
 11. **No ML/LLM dependencies in prediction**: Do not invoke external ML services, Python runtimes, or LLM APIs inside the prediction module.
-12. **Prisma 7 rules (for database phase & beyond)**:
-    - Driver adapter is required (`@prisma/adapter-pg` with `pg` pool).
-    - Use modern `prisma-client` generator configuration.
-    - Configuration resides in `prisma.config.ts`.
-    - Run `prisma generate` after every migration.
-    - Do NOT use legacy `$use` middleware; use Prisma Client extensions (`$extends`) if extensions are needed.
+12. **Drizzle ORM rules (for database work)**:
+    - Use the shared `pg` pool and Drizzle client from `apps/api/src/db/client.ts`.
+    - Keep the canonical schema mapping in `apps/api/src/db/schema.ts`.
+    - Configuration resides in `apps/api/drizzle.config.ts`.
+    - Do not generate or apply database migrations without explicit human approval.
+    - The ORM migration must not move or recreate the existing Supabase database.
 13. **Task Completion Verification**: Every completed task must run and pass:
     - `npm run lint`
     - `npm run typecheck`
@@ -63,7 +63,7 @@ ESP32 Gate Controller (firmware/gatimaan-gate)
 
 Do NOT introduce any of the following:
 
-- Next.js / NestJS / Fastify
+- NestJS / Fastify
 - Supabase Auth / Supabase Realtime
 - Custom hand-rolled JWT authentication (use Clerk as planned in Phase 4)
 - Microservices, gRPC, or separate backend services

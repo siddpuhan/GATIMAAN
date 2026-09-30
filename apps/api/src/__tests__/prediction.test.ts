@@ -4,7 +4,7 @@ import express, { Request, Response } from 'express';
 import request from 'supertest';
 import { DemandLevel, REALTIME_EVENTS, UserRole } from '@gatimaan/shared';
 import { createApp } from '../app.js';
-import { prisma, disconnectDb } from '../db/client.js';
+import { testDb } from './helpers/testDb.js';
 import { predictionService } from '../services/predictionService.js';
 import { eventBus } from '../events/eventBus.js';
 import { requireAuth, requireRole, syncUserMiddleware } from '../middleware/auth.js';
@@ -24,7 +24,7 @@ describe('Pure TypeScript Prediction Engine & API Integration Tests', () => {
     eventBus.on(REALTIME_EVENTS.PREDICTION_UPDATED, predictionListener);
 
     // Fetch or create a test service
-    const service = await prisma.service.findFirst({
+    const service = await testDb.service.findFirst({
       where: { isActive: true },
     });
     if (service) {
@@ -37,7 +37,7 @@ describe('Pure TypeScript Prediction Engine & API Integration Tests', () => {
 
     // Clean up created prediction snapshots
     if (testSnapshotsToCleanup.length > 0) {
-      await prisma.predictionSnapshot.deleteMany({
+      await testDb.predictionSnapshot.deleteMany({
         where: {
           id: { in: testSnapshotsToCleanup },
         },
@@ -262,7 +262,7 @@ describe('Pure TypeScript Prediction Engine & API Integration Tests', () => {
       assert.ok(lastPayload.demandLevel in DemandLevel);
 
       // Verify snapshot persistence in database
-      const latestSnapshot = await prisma.predictionSnapshot.findFirst({
+      const latestSnapshot = await testDb.predictionSnapshot.findFirst({
         orderBy: { timestamp: 'desc' },
       });
       assert.ok(latestSnapshot);

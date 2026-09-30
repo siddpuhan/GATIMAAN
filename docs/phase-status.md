@@ -21,8 +21,8 @@ This document tracks the progress and verification status across all phases of t
   - [x] `@gatimaan/shared` package foundation
   - [x] Supabase PostgreSQL environment structure (no local Docker)
   - [x] Automated health test and build verification
-- [x] **Phase 2: Database Schema & Migrations (PostgreSQL + Prisma 7)**
-  - [x] Prisma 7.10.0 pinned setup with `@prisma/adapter-pg` driver adapter
+- [x] **Database Schema & ORM (Supabase PostgreSQL + Drizzle)**
+  - [x] Drizzle schema mapping and `pg` connection pool
   - [x] Complete canonical 10-table schema & enums
   - [x] §7.3 query indexes, partial serving constraint & IoT idempotency unique constraint
   - [x] Initial migration created and applied to Supabase PostgreSQL

@@ -16,8 +16,8 @@ export function ActiveTicketBanner({ ticket, onDismiss }: ActiveTicketBannerProp
       aria-label="Active Queue Pass"
       className={`w-full rounded-2xl border p-5 sm:p-6 transition-all duration-200 shadow-sm relative overflow-hidden ${
         isCalled
-          ? 'bg-[#1C1408] border-amber-500/40 text-white ring-1 ring-amber-500/20'
-          : 'bg-[#0B1220] border-slate-800 text-white'
+          ? 'bg-[var(--navy)] border-[var(--warning)]/40 text-white ring-1 ring-[var(--warning)]/20'
+          : 'bg-[var(--navy)] border-white/10 text-white'
       }`}
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -25,25 +25,25 @@ export function ActiveTicketBanner({ ticket, onDismiss }: ActiveTicketBannerProp
         <div className="space-y-3 min-w-0">
           {/* Eyebrow & Status Indicator */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] sm:text-[11px] font-mono font-medium uppercase tracking-wider text-white/60">
               Active Queue Pass
             </span>
 
-            <span className="text-slate-600 hidden sm:inline">•</span>
+            <span className="text-white/30 hidden sm:inline">•</span>
 
             {isCalled ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 bg-amber-950/80 px-2.5 py-0.5 rounded-full border border-amber-500/40">
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--warning)] bg-[var(--warning)]/10 px-2.5 py-0.5 rounded-full border border-[var(--warning)]/40">
+                <span className="w-2 h-2 rounded-full bg-[var(--warning)] animate-pulse" />
                 PROCEED TO COUNTER #{ticket.counter?.counterNumber || ''}
               </span>
             ) : isServing ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-400 bg-blue-950/80 px-2.5 py-0.5 rounded-full border border-blue-500/40">
-                <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--sky)] bg-[var(--sky)]/10 px-2.5 py-0.5 rounded-full border border-[var(--sky)]/40">
+                <span className="w-2 h-2 rounded-full bg-[var(--sky)] animate-pulse" />
                 Now Serving at Counter #{ticket.counter?.counterNumber || ''}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] bg-[var(--accent)]/10 px-2.5 py-0.5 rounded-full border border-[var(--accent)]/30">
+                <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
                 Active in Queue
               </span>
             )}
@@ -51,16 +51,16 @@ export function ActiveTicketBanner({ ticket, onDismiss }: ActiveTicketBannerProp
 
           {/* Token Number & Service Name */}
           <div className="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4">
-            <span className="font-mono font-black text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight whitespace-nowrap">
+            <span className="font-mono font-semibold text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight whitespace-nowrap">
               {ticket.ticketNumber}
             </span>
-            <span className="text-base sm:text-lg font-bold text-slate-200 truncate">
+            <span className="text-base sm:text-lg font-medium text-white/80 truncate">
               {ticket.service?.name || 'Center Public Service'}
             </span>
           </div>
 
           {/* Supporting Explainer */}
-          <p className="text-xs sm:text-sm text-slate-400 font-normal leading-relaxed max-w-2xl">
+          <p className="text-xs sm:text-sm text-white/60 font-normal leading-relaxed max-w-2xl">
             {isCalled
               ? `Your token has been summoned! Please proceed immediately to Desk #${ticket.counter?.counterNumber || ''} (${ticket.counter?.name || 'Assigned Counter'}).`
               : isServing
@@ -75,7 +75,7 @@ export function ActiveTicketBanner({ ticket, onDismiss }: ActiveTicketBannerProp
             <button
               type="button"
               onClick={onDismiss}
-              className="text-xs text-slate-400 hover:text-white px-3 py-2 rounded-lg transition font-medium cursor-pointer"
+              className="text-xs text-white/60 hover:text-white px-3 py-2 rounded-none transition font-medium cursor-pointer"
             >
               Hide
             </button>
@@ -83,10 +83,10 @@ export function ActiveTicketBanner({ ticket, onDismiss }: ActiveTicketBannerProp
 
           <Link
             to={`/ticket/${ticket.id}`}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold transition inline-flex items-center gap-2 shadow-sm ${
+            className={`px-5 py-2.5 rounded-none text-xs font-medium transition inline-flex items-center gap-2 shadow-sm ${
               isCalled
-                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                ? 'bg-[var(--warning)] hover:opacity-90 text-[var(--accent-ink)]'
+                : 'bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-[var(--accent-ink)]'
             }`}
           >
             <span>View Live Pass</span>

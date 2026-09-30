@@ -10,7 +10,7 @@ import type { LiveState } from '../components/citizen/LiveIndicator.js';
  * STRICT SCOPE NOTE: this hook does NOT create, reconfigure, or disconnect
  * the socket, and does not alter any subscription/room/event contracts.
  * It only listens to the connection lifecycle events that socket.io-client
- * already emits, so future phases (U2–U5) can show citizens plain-language
+ * already emits, so future phases (U2-U5) can show citizens plain-language
  * "Live / Updating / Reconnecting / Unavailable" states.
  */
 export function useSocketConnection(): { liveState: LiveState; connected: boolean } {

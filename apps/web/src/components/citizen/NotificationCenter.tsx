@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/nextjs';
 import { NotificationDTO, NotificationCreatedPayload } from '@gatimaan/shared';
 import { useUserNotifications } from '../../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../../hooks/useSocketConnection.js';
+import { Bell, HourglassMedium, Info, Megaphone } from '@phosphor-icons/react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 function formatRelativeTime(dateString: string | Date): string {
   const date = new Date(dateString);
@@ -146,27 +147,14 @@ export function NotificationCenter() {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="relative p-2 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-slate-900 cursor-pointer"
+        className="relative cursor-pointer p-2 text-[var(--ink-soft)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         aria-label={`Notifications (${unreadCount} unread)`}
         aria-expanded={isOpen}
       >
-        <svg
-          className="w-5 h-5 text-slate-700"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-          />
-        </svg>
+        <Bell size={20} weight="duotone" aria-hidden="true" />
 
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-black text-white shadow-xs animate-scale-up">
+          <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center bg-[var(--accent)] px-1 text-[10px] font-black text-[var(--accent-ink)] shadow-xs animate-scale-up">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -174,13 +162,13 @@ export function NotificationCenter() {
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden animate-scale-up">
+        <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] shadow-[var(--shadow)] animate-scale-up sm:w-96">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-[#0B1220] text-white border-b border-slate-800">
+          <div className="flex items-center justify-between bg-[var(--navy)] px-4 py-3 text-[var(--page)]">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold">Notifications</span>
+              <span className="text-sm font-semibold">Notifications</span>
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white">
+                <span className="bg-[var(--accent)] px-2 py-0.5 text-[10px] font-black text-[var(--accent-ink)]">
                   {unreadCount} new
                 </span>
               )}
@@ -190,7 +178,7 @@ export function NotificationCenter() {
               <button
                 type="button"
                 onClick={handleMarkAllAsRead}
-                className="text-[11px] text-emerald-300 hover:text-emerald-100 font-semibold cursor-pointer underline transition"
+                className="cursor-pointer text-[11px] font-semibold text-[var(--accent)] underline decoration-[var(--accent)] underline-offset-2 transition hover:text-[var(--accent-strong)]"
               >
                 Mark all as read
               </button>
@@ -198,20 +186,20 @@ export function NotificationCenter() {
           </div>
 
           {/* Body List */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-80 divide-y divide-[var(--line)] overflow-y-auto">
             {isLoading && notifications.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400 font-medium">
+              <div className="py-8 text-center text-xs font-medium text-[var(--ink-soft)]">
                 Loading notifications...
               </div>
             ) : error && notifications.length === 0 ? (
-              <div className="py-6 px-4 text-center text-xs text-rose-500 font-medium">
+              <div className="px-4 py-6 text-center text-xs font-medium text-[var(--danger)]">
                 {error}
               </div>
             ) : notifications.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-1">
-                <p className="text-2xl">🔔</p>
-                <p className="text-xs font-bold text-slate-700">No notifications yet</p>
-                <p className="text-[11px] text-slate-400">
+                <Bell size={28} weight="duotone" className="mx-auto text-[var(--ink-soft)]" />
+                <p className="text-xs font-semibold text-[var(--ink)]">No notifications yet</p>
+                <p className="text-[11px] text-[var(--ink-soft)]">
                   Updates about your tokens and turns will appear here in real time.
                 </p>
               </div>
@@ -224,23 +212,23 @@ export function NotificationCenter() {
                   <div
                     key={notif.id}
                     onClick={() => !notif.read && handleMarkAsRead(notif.id)}
-                    className={`p-3.5 transition flex gap-3 items-start cursor-pointer hover:bg-slate-50 ${
-                      !notif.read ? 'bg-emerald-50/40 font-medium' : 'bg-white text-slate-600'
+                    className={`flex cursor-pointer items-start gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] ${
+                      !notif.read ? 'bg-[var(--accent-soft)] font-medium' : 'bg-[var(--surface-raised)] text-[var(--ink-soft)]'
                     }`}
                   >
                     {/* Icon */}
                     <div className="shrink-0 mt-0.5">
                       {isTurnAlert ? (
-                        <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                          📢
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--positive)] text-xs font-bold text-[var(--page)] shadow-xs">
+                          <Megaphone size={15} weight="duotone" />
                         </div>
                       ) : isApproaching ? (
-                        <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                          ⏳
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--warning)] text-xs font-bold text-[var(--page)] shadow-xs">
+                          <HourglassMedium size={15} weight="duotone" />
                         </div>
                       ) : (
-                        <div className="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold">
-                          ℹ️
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-muted)] text-xs font-bold text-[var(--ink-soft)]">
+                          <Info size={15} weight="duotone" />
                         </div>
                       )}
                     </div>
@@ -250,7 +238,7 @@ export function NotificationCenter() {
                       <div className="flex items-baseline justify-between gap-2">
                         <span
                           className={`text-xs ${
-                            !notif.read ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'
+                            !notif.read ? 'font-semibold text-[var(--ink)]' : 'font-medium text-[var(--ink-soft)]'
                           }`}
                         >
                           {isTurnAlert
@@ -259,12 +247,12 @@ export function NotificationCenter() {
                             ? 'Queue Alert: Almost Up'
                             : 'Service Update'}
                         </span>
-                        <span className="text-[10px] text-slate-400 shrink-0">
+                        <span className="shrink-0 text-[10px] text-[var(--ink-soft)]">
                           {formatRelativeTime(notif.createdAt)}
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-600 leading-snug break-words">
+                      <p className="break-words text-xs leading-snug text-[var(--ink-soft)]">
                         {notif.message}
                       </p>
                     </div>
@@ -272,7 +260,7 @@ export function NotificationCenter() {
                     {/* Unread indicator dot */}
                     {!notif.read && (
                       <span
-                        className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5"
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent-strong)]"
                         title="Unread"
                       />
                     )}

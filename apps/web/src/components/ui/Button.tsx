@@ -24,27 +24,27 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white border border-slate-900 shadow-xs focus-visible:ring-slate-900',
+    'bg-[var(--ink)] hover:opacity-90 text-[var(--page)] border border-[var(--ink)] shadow-[var(--shadow-small)]',
   secondary:
-    'bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 border border-slate-300 shadow-2xs focus-visible:ring-slate-500',
+    'bg-[var(--surface-muted)] hover:bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)]',
   outline:
-    'bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 border border-slate-300 shadow-2xs focus-visible:ring-slate-500',
+    'bg-[var(--surface-raised)] hover:bg-[var(--surface-muted)] text-[var(--ink)] border border-[var(--line-strong)]',
   success:
-    'bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white border border-emerald-700 shadow-xs focus-visible:ring-emerald-700',
+    'bg-[var(--positive)] hover:opacity-90 text-white border border-[var(--positive)] shadow-[var(--shadow-small)]',
   warning:
-    'bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white border border-amber-600 shadow-xs focus-visible:ring-amber-600',
+    'bg-[var(--warning)] hover:opacity-90 active:opacity-80 text-white border border-[var(--warning)] shadow-[var(--shadow-small)] focus-visible:ring-[var(--warning)]',
   destructive:
-    'bg-rose-700 hover:bg-rose-800 active:bg-rose-900 text-white border border-rose-700 shadow-xs focus-visible:ring-rose-700',
+    'bg-[var(--danger)] hover:opacity-90 active:opacity-80 text-white border border-[var(--danger)] shadow-[var(--shadow-small)] focus-visible:ring-[var(--danger)]',
   'destructive-outline':
-    'bg-white hover:bg-rose-50 active:bg-rose-100 text-rose-700 border border-rose-300 shadow-2xs focus-visible:ring-rose-500',
+    'bg-[var(--surface-raised)] hover:bg-[var(--surface-muted)] text-[var(--danger)] border border-[var(--danger)]',
   ghost:
-    'bg-transparent hover:bg-slate-100 active:bg-slate-200 text-slate-700 border border-transparent focus-visible:ring-slate-400',
+    'bg-transparent hover:bg-[var(--surface-muted)] text-[var(--ink-soft)] hover:text-[var(--ink)] border border-transparent',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-xs font-medium rounded-lg min-h-[36px]',
-  md: 'px-4 py-2.5 text-xs font-semibold rounded-xl min-h-[44px]',
-  lg: 'px-6 py-3 text-sm font-bold rounded-xl min-h-[48px]',
+  sm: 'px-3 py-1.5 text-xs font-semibold rounded-lg min-h-[36px]',
+  md: 'px-4 py-2.5 text-xs font-bold rounded-xl min-h-[44px]',
+  lg: 'px-6 py-3 text-sm font-extrabold rounded-xl min-h-[50px]',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -70,7 +70,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         disabled={isDisabled}
-        className={`inline-flex items-center justify-center gap-2 transition-all select-none cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none ${
+        className={`inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 select-none cursor-pointer hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none ${
           variantStyles[variant]
         } ${sizeStyles[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
         {...props}

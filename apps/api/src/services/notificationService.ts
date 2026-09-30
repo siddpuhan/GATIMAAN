@@ -4,8 +4,11 @@ import {
   NotificationStatus,
   REALTIME_EVENTS,
   TicketDTO,
+  TicketStatus,
 } from '@gatimaan/shared';
-import { prisma } from '../db/client.js';
+import { and, asc, desc, eq, ilike, isNotNull } from 'drizzle-orm';
+import { drizzleDb } from '../db/client.js';
+import { notifications, tickets, users } from '../db/schema.js';
 import { eventBus } from '../events/eventBus.js';
 import { getActiveSmsProvider } from './sms/index.js';
 import { NotFoundError } from '../errors/appErrors.js';
@@ -29,10 +32,11 @@ export class NotificationService {
 
     // If recipient was not provided, attempt to lookup user's phone or email
     if (!recipient && input.userId) {
-      const user = await prisma.user.findUnique({
-        where: { id: input.userId },
-        select: { phone: true, email: true },
-      });
+      const [user] = await drizzleDb
+        .select({ phone: users.phone, email: users.email })
+        .from(users)
+        .where(eq(users.id, input.userId))
+        .limit(1);
       recipient = user?.phone || user?.email || 'in-app';
     }
 
@@ -40,8 +44,7 @@ export class NotificationService {
       recipient = 'in-app';
     }
 
-    const created = await prisma.notification.create({
-      data: {
+    const [createdRow] = await drizzleDb.insert(notifications).values({
         ticketId: input.ticketId || null,
         userId: input.userId || null,
         channel,
@@ -50,16 +53,14 @@ export class NotificationService {
         status: NotificationStatus.SENT,
         read: false,
         sentAt: new Date(),
-      },
-      include: {
-        ticket: {
-          include: {
-            service: true,
-            counter: true,
-          },
-        },
-      },
+        updatedAt: new Date(),
+      }).returning();
+
+    const created = await drizzleDb.query.notifications.findFirst({
+      where: eq(notifications.id, createdRow.id),
+      with: { ticket: { with: { service: true, counter: true } } },
     });
+    if (!created) throw new NotFoundError('Created notification could not be loaded');
 
     // If channel is SMS or user has a phone number, dispatch via SmsProvider
     if (channel === NotificationChannel.SMS || (recipient && /^\+?[0-9]{10,15}$/.test(recipient))) {
@@ -109,21 +110,13 @@ export class NotificationService {
     const limit = options?.limit ?? 50;
     const unreadOnly = options?.unreadOnly ?? false;
 
-    const rows = await prisma.notification.findMany({
-      where: {
-        userId,
-        ...(unreadOnly ? { read: false } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      take: limit,
-      include: {
-        ticket: {
-          include: {
-            service: true,
-            counter: true,
-          },
-        },
-      },
+    const rows = await drizzleDb.query.notifications.findMany({
+      where: unreadOnly
+        ? and(eq(notifications.userId, userId), eq(notifications.read, false))
+        : eq(notifications.userId, userId),
+      orderBy: [desc(notifications.createdAt)],
+      limit,
+      with: { ticket: { with: { service: true, counter: true } } },
     });
 
     return rows.map((r) => ({
@@ -146,37 +139,22 @@ export class NotificationService {
    * Marks a specific notification as read.
    */
   async markAsRead(notificationId: string, userId: string): Promise<NotificationDTO> {
-    const existing = await prisma.notification.findFirst({
-      where: {
-        id: notificationId,
-        userId,
-      },
-      include: {
-        ticket: {
-          include: {
-            service: true,
-            counter: true,
-          },
-        },
-      },
+    const existing = await drizzleDb.query.notifications.findFirst({
+      where: and(eq(notifications.id, notificationId), eq(notifications.userId, userId)),
     });
 
     if (!existing) {
       throw new NotFoundError(`Notification with ID '${notificationId}' not found`);
     }
 
-    const updated = await prisma.notification.update({
-      where: { id: notificationId },
-      data: { read: true },
-      include: {
-        ticket: {
-          include: {
-            service: true,
-            counter: true,
-          },
-        },
-      },
+    await drizzleDb.update(notifications)
+      .set({ read: true, updatedAt: new Date() })
+      .where(eq(notifications.id, notificationId));
+    const updated = await drizzleDb.query.notifications.findFirst({
+      where: eq(notifications.id, notificationId),
+      with: { ticket: { with: { service: true, counter: true } } },
     });
+    if (!updated) throw new NotFoundError(`Notification with ID '${notificationId}' not found`);
 
     return {
       id: updated.id,
@@ -198,17 +176,12 @@ export class NotificationService {
    * Marks all unread notifications for a user as read.
    */
   async markAllAsRead(userId: string): Promise<{ count: number }> {
-    const result = await prisma.notification.updateMany({
-      where: {
-        userId,
-        read: false,
-      },
-      data: {
-        read: true,
-      },
-    });
+    const result = await drizzleDb.update(notifications)
+      .set({ read: true, updatedAt: new Date() })
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)))
+      .returning({ id: notifications.id });
 
-    return { count: result.count };
+    return { count: result.length };
   }
 
   /**
@@ -256,20 +229,11 @@ export class NotificationService {
   async checkApproachingTurns(serviceId: string): Promise<void> {
     try {
       // Find waiting tickets for this service in FIFO order
-      const waitingTickets = await prisma.ticket.findMany({
-        where: {
-          serviceId,
-          status: 'WAITING',
-          userId: { not: null },
-        },
-        orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-        select: {
-          id: true,
-          ticketNumber: true,
-          userId: true,
-          serviceId: true,
-        },
-      });
+      const waitingTickets = await drizzleDb
+        .select({ id: tickets.id, ticketNumber: tickets.ticketNumber, userId: tickets.userId, serviceId: tickets.serviceId })
+        .from(tickets)
+        .where(and(eq(tickets.serviceId, serviceId), eq(tickets.status, TicketStatus.WAITING), isNotNull(tickets.userId)))
+        .orderBy(desc(tickets.priority), asc(tickets.createdAt));
 
       // Position in queue is 1-indexed (aheadCount = index)
       for (let index = 0; index < waitingTickets.length; index++) {
@@ -280,12 +244,10 @@ export class NotificationService {
           if (!targetTicket.userId) continue;
 
           // Deduplication: check if an approaching turn notification already exists for this ticket
-          const existingApproachingNotif = await prisma.notification.findFirst({
-            where: {
-              ticketId: targetTicket.id,
-              message: { contains: 'almost up' },
-            },
-          });
+          const [existingApproachingNotif] = await drizzleDb.select({ id: notifications.id })
+            .from(notifications)
+            .where(and(eq(notifications.ticketId, targetTicket.id), ilike(notifications.message, '%almost up%')))
+            .limit(1);
 
           if (!existingApproachingNotif) {
             const message = `You're almost up. There are 2 people ahead of you for token ${targetTicket.ticketNumber}.`;
