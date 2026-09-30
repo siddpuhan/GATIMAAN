@@ -122,7 +122,7 @@ async function main() {
     seededServices.push(service);
   }
 
-  // Clean up non-canonical test services, tickets, and predictions
+  // Clean up non-canonical test services, tickets, notifications, and predictions
   const canonicalCodes = servicesData.map((s) => s.code);
   const nonCanonicalServices = await prisma.service.findMany({
     where: { code: { notIn: canonicalCodes } },
@@ -130,6 +130,7 @@ async function main() {
   });
   if (nonCanonicalServices.length > 0) {
     const nonCanonicalIds = nonCanonicalServices.map((s) => s.id);
+    await prisma.notification.deleteMany({ where: { ticket: { serviceId: { in: nonCanonicalIds } } } });
     await prisma.ticket.deleteMany({ where: { serviceId: { in: nonCanonicalIds } } });
     await prisma.predictionSnapshot.deleteMany({ where: { serviceId: { in: nonCanonicalIds } } });
     await prisma.service.deleteMany({ where: { id: { in: nonCanonicalIds } } });
@@ -156,6 +157,7 @@ async function main() {
   });
   if (nonCanonicalCounters.length > 0) {
     const nonCanonicalCounterIds = nonCanonicalCounters.map((c) => c.id);
+    await prisma.notification.deleteMany({ where: { ticket: { counterId: { in: nonCanonicalCounterIds } } } });
     await prisma.counterSession.deleteMany({ where: { counterId: { in: nonCanonicalCounterIds } } });
     await prisma.ticket.deleteMany({ where: { counterId: { in: nonCanonicalCounterIds } } });
     await prisma.counter.deleteMany({ where: { id: { in: nonCanonicalCounterIds } } });
