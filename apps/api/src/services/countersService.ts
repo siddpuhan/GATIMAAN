@@ -217,28 +217,7 @@ export class CountersService {
       });
 
       if (activeSession) {
-        if (activeSession.userId === userId) {
-          // Idempotent: User already has an active session on this counter
-          return {
-            id: activeSession.id,
-            counterId: activeSession.counterId,
-            userId: activeSession.userId,
-            openedAt: activeSession.openedAt,
-            endedAt: activeSession.endedAt,
-            isActive: activeSession.isActive,
-            createdAt: activeSession.createdAt,
-            updatedAt: activeSession.updatedAt,
-            user: activeSession.user,
-          };
-        }
-        // Admin workspace: close previous session before starting new one
-        await tx.counterSession.update({
-          where: { id: activeSession.id },
-          data: {
-            isActive: false,
-            endedAt: new Date(),
-          },
-        });
+        throw new ConflictError(`Counter '${counter.name}' already has an active session`);
       }
 
       const newSession = await tx.counterSession.create({
