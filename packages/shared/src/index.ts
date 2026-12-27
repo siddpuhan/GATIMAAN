@@ -179,8 +179,8 @@ export interface CounterWithSessionDTO extends CounterDTO {
 
 export const IssueTicketSchema = z.object({
   serviceId: z.string().uuid('Valid service ID is required'),
-  priority: z.number().int().min(1, 'Priority must be at least 1').default(1),
-});
+  priority: z.literal(1).optional(),
+}).strict();
 
 export type IssueTicketInput = z.input<typeof IssueTicketSchema>;
 

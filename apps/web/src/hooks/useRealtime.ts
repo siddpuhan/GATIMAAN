@@ -215,7 +215,7 @@ export function useUserNotifications(
     socket.on('connect', subscribe);
 
     const handleNotification = (payload: NotificationCreatedPayload) => {
-      if (payload?.notification?.userId === userId) {
+      if (payload?.notification) {
         onNotification(payload);
       }
     };

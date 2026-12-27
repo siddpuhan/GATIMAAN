@@ -195,6 +195,13 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       assert.equal(res.body.error, 'BadRequestError');
     });
 
+    it('should reject a citizen-selected priority above normal', async () => {
+      const res = await request(createCustomerApp())
+        .post('/api/tickets/issue')
+        .send({ serviceId: activeServiceId, priority: 5 });
+      assert.equal(res.status, 400);
+    });
+
     it('should issue first ticket sequentially with prefix and 001', async () => {
       const customerApp = createCustomerApp();
       const res = await request(customerApp)
@@ -274,12 +281,13 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
       // Higher priority ticket issued later
       const tPriority = await request(customerApp)
         .post('/api/tickets/issue')
-        .send({ serviceId: activeServiceId, priority: 5 });
+        .send({ serviceId: activeServiceId });
       priorityTicketId = tPriority.body.id;
+      await prisma.ticket.update({ where: { id: priorityTicketId }, data: { priority: 5 } });
     });
 
     it('should calculate correct position taking priority rank into account', async () => {
-      const app = createApp();
+      const app = createCustomerApp();
 
       // Priority 5 ticket should jump ahead of priority 1 tickets
       const resPriority = await request(app).get(`/api/tickets/${priorityTicketId}/position`);
@@ -453,8 +461,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should return position 0 for completed ticket', async () => {
-      const app = createApp();
-      const res = await request(app).get(`/api/tickets/${lifecycleTicketId}/position`);
+      const res = await request(createCustomerApp()).get(`/api/tickets/${lifecycleTicketId}/position`);
       assert.equal(res.status, 200);
       assert.equal(res.body.position, 0);
       assert.equal(res.body.aheadCount, 0);
@@ -529,15 +536,38 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should retrieve ticket details using database UUID', async () => {
-      const app = createApp();
+      const app = createCustomerApp();
       const res = await request(app).get(`/api/tickets/${testTicketUuid}`);
       assert.equal(res.status, 200);
       assert.equal(res.body.id, testTicketUuid);
       assert.equal(res.body.ticketNumber, testTicketNumber);
     });
 
+    it('requires authentication and denies a different customer access or cancellation', async () => {
+      const unauthenticated = createApp();
+      assert.equal((await request(unauthenticated).get(`/api/tickets/${testTicketUuid}`)).status, 401);
+      assert.equal((await request(unauthenticated).post(`/api/tickets/${testTicketUuid}/cancel`)).status, 401);
+
+      const otherCustomer = express();
+      otherCustomer.use(express.json());
+      otherCustomer.use((req: Request, _res: Response, next) => {
+        req.auth = () => ({
+          userId: `other_${randomSuffix}`,
+          sessionClaims: { email: `other_${randomSuffix}@test.local`, metadata: { role: 'CUSTOMER' } },
+        });
+        next();
+      });
+      otherCustomer.use('/', ticketsRouter);
+      otherCustomer.use(errorHandler);
+
+      assert.equal((await request(otherCustomer).get(`/api/tickets/${testTicketUuid}`)).status, 403);
+      assert.equal((await request(otherCustomer).get(`/api/tickets/${testTicketUuid}/position`)).status, 403);
+      assert.equal((await request(otherCustomer).post(`/api/tickets/${testTicketUuid}/cancel`)).status, 403);
+      await prisma.user.deleteMany({ where: { clerkUserId: `other_${randomSuffix}` } });
+    });
+
     it('should retrieve ticket details using human-facing ticketNumber (exact and lowercase)', async () => {
-      const app = createApp();
+      const app = createCustomerApp();
 
       // Exact case (e.g. A001)
       const resExact = await request(app).get(`/api/tickets/${testTicketNumber}`);
@@ -553,7 +583,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should calculate queue position using human-facing ticketNumber', async () => {
-      const app = createApp();
+      const app = createCustomerApp();
       const res = await request(app).get(`/api/tickets/${testTicketNumber}/position`);
       assert.equal(res.status, 200);
       assert.equal(res.body.ticketId, testTicketUuid);
@@ -562,7 +592,7 @@ describe('Queue Engine & Ticket Lifecycle Integration Tests', () => {
     });
 
     it('should return 404 for invalid/non-existent identifier (both invalid UUID and invalid token)', async () => {
-      const app = createApp();
+      const app = createCustomerApp();
 
       // Non-existent UUID
       const resUuid = await request(app).get('/api/tickets/00000000-0000-0000-0000-000000000000');

@@ -203,7 +203,10 @@ export function QueueDesk() {
         const storedTicketId = sessionStorage.getItem(STORAGE_TICKET_KEY);
         if (storedTicketId) {
           try {
-            const res = await fetch(`${API_BASE}/api/tickets/${storedTicketId}`);
+            const token = await getToken();
+            const res = await fetch(`${API_BASE}/api/tickets/${storedTicketId}`, {
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
             if (res.ok) {
               const ticket: TicketDTO = await res.json();
               if (

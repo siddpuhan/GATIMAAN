@@ -189,20 +189,21 @@ All counter management endpoints require `ADMIN` role.
 - **Request Body**:
 ```json
 {
-  "serviceId": "uuid",
-  "priority": 1
+  "serviceId": "uuid"
 }
 ```
+- Citizen-issued tickets always have normal priority. Higher priority cannot be requested in this endpoint.
 - **Response**: `201 Created` — `TicketDTO`
 - **Errors**: `401 Unauthorized` (Authentication required), `400 Bad Request` (Inactive service or invalid payload), `404 Not Found` (Nonexistent service)
 
 ### `GET /api/tickets/:id`
-- **Auth**: Public / Optional `requireAuth`
-- **Description**: Fetches ticket status and details.
-- **Response**: `200 OK` — `TicketDTO` | `404 Not Found`
+- **Auth**: Authenticated ticket owner, ADMIN, or OPERATOR.
+- **Description**: Fetches ticket status and details by UUID or ticket number.
+- **Response**: `200 OK` — `TicketDTO`
+- **Errors**: `401 Unauthorized`, `403 Forbidden`, `404 Not Found`
 
 ### `GET /api/tickets/:id/position`
-- **Auth**: Public / Optional `requireAuth`
+- **Auth**: Authenticated ticket owner, ADMIN, or OPERATOR.
 - **Description**: Computes real-time dynamic queue position and tickets ahead count.
 - **Response**: `200 OK` — `QueuePositionDTO`
 ```json
@@ -218,7 +219,7 @@ All counter management endpoints require `ADMIN` role.
   "issuedAt": "2026-09-23T10:00:00.000Z"
 }
 ```
-- **Errors**: `404 Not Found`
+- **Errors**: `401 Unauthorized`, `403 Forbidden`, `404 Not Found`
 
 ### `POST /api/tickets/call-next`
 - **Auth**: `requireAuth`, `requireRole(UserRole.ADMIN)`
@@ -261,10 +262,10 @@ All counter management endpoints require `ADMIN` role.
 - **Errors**: `409 Conflict` (Not in CALLED state or wrong counter)
 
 ### `POST /api/tickets/:id/cancel`
-- **Auth**: Public / Optional `requireAuth`
+- **Auth**: Authenticated ticket owner, ADMIN, or OPERATOR.
 - **Description**: Transitions ticket from `WAITING` or `CALLED` to `CANCELLED`.
 - **Response**: `200 OK` — `{ "message": "Ticket A001 cancelled successfully", "ticket": TicketDTO }`
-- **Errors**: `409 Conflict` (Not in WAITING or CALLED state), `404 Not Found`
+- **Errors**: `401 Unauthorized`, `403 Forbidden`, `409 Conflict` (Not in WAITING or CALLED state), `404 Not Found`
 
 ---
 
@@ -427,6 +428,7 @@ All prediction endpoints require `ADMIN` role.
 ## 8. Realtime & Socket.IO Subscriptions (Phase 7, Phase 11 & Phase 12)
 
 Socket.IO server operates on the unified HTTP server (`ws://` / `http://` transport with polling fallback).
+Private subscriptions use a Clerk session token in the Socket.IO `auth.token` handshake. Ticket rooms require the owner or staff; user notification rooms require the matching Clerk user; footfall and prediction rooms require ADMIN. Queue and service catalog rooms remain public.
 
 ### Client Subscription Events (Emitted by Client)
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { UserRole } from '@gatimaan/shared';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.js';
@@ -13,6 +14,7 @@ import { AdminShellPage } from './pages/AdminShellPage.js';
 import { getActiveTicketId } from './lib/ticketStorage.js';
 import { LanguageSwitcher } from './components/citizen/LanguageSwitcher.js';
 import { useLanguage } from './i18n/index.js';
+import { setSocketTokenProvider } from './lib/socket.js';
 
 /**
  * Consolidated redirect for legacy / convenience routes (/dashboard, /track, /ticket).
@@ -171,6 +173,8 @@ function CitizenLayout({
 }
 
 export function App() {
+  const { getToken, userId } = useAuth();
+  setSocketTokenProvider(getToken, userId ?? null);
   // Accessibility Controls: Font Scale and High Contrast Mode
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
   const [highContrast, setHighContrast] = useState(false);
@@ -193,8 +197,8 @@ export function App() {
         <Route path="/dashboard" element={<ActiveTokenRedirect />} />
         <Route path="/track" element={<ActiveTokenRedirect />} />
         <Route path="/ticket" element={<ActiveTokenRedirect />} />
-        <Route path="/ticket/:id" element={<TicketTrackingPage />} />
-        <Route path="/tickets/:id" element={<TicketTrackingPage />} />
+        <Route path="/ticket/:id" element={<ProtectedRoute><TicketTrackingPage /></ProtectedRoute>} />
+        <Route path="/tickets/:id" element={<ProtectedRoute><TicketTrackingPage /></ProtectedRoute>} />
         <Route path="/sign-in/*" element={<SignInPage />} />
         <Route path="/sign-up/*" element={<SignUpPage />} />
       </Route>

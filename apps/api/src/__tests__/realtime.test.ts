@@ -15,6 +15,7 @@ import {
   SubscriptionAck,
   DemandLevel,
   FootfallEventType,
+  UserRole,
 } from '@gatimaan/shared';
 import { ticketsRouter } from '../routes/tickets.js';
 import { servicesRouter } from '../routes/services.js';
@@ -117,7 +118,11 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     // 3. Start unified HTTP + Socket.IO server on ephemeral port
     const app = createTestApp();
     server = http.createServer(app);
-    initSocketServer(server);
+    initSocketServer(server, async (token) => {
+      if (token === 'test-admin') return { clerkUserId: adminClerkId, role: UserRole.ADMIN };
+      if (token === 'test-customer') return { clerkUserId: custClerkId, role: UserRole.CUSTOMER };
+      throw new Error('Invalid test token');
+    });
 
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', () => {
@@ -147,11 +152,12 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     await prisma.user.deleteMany({ where: { clerkUserId: custClerkId } });
   });
 
-  function createClientSocket(): Promise<ClientSocket> {
+  function createClientSocket(token: string | null = 'test-admin'): Promise<ClientSocket> {
     return new Promise((resolve, reject) => {
       const socket = Client(serverUrl, {
         transports: ['websocket'],
         reconnection: false,
+        auth: token ? { token } : {},
       });
 
       socket.on('connect', () => {
@@ -169,15 +175,16 @@ describe('Realtime & Socket.IO Integration Tests', () => {
 
     try {
       // 1. Subscribe to ticket
+      const issued = await request(server).post('/api/tickets/issue').send({ serviceId }).expect(201);
       const ticketAck = await new Promise<SubscriptionAck>((resolve) => {
         client.emit(
           REALTIME_TOPICS.TICKET_SUBSCRIBE,
-          { ticketId: 'test-ticket-id' },
+          { ticketId: issued.body.id },
           (ack: SubscriptionAck) => resolve(ack)
         );
       });
       assert.strictEqual(ticketAck.success, true);
-      assert.strictEqual(ticketAck.room, 'ticket:test-ticket-id');
+      assert.strictEqual(ticketAck.room, `ticket:${issued.body.id}`);
 
       // 2. Subscribe to queue
       const queueAck = await new Promise<SubscriptionAck>((resolve) => {
@@ -203,6 +210,26 @@ describe('Realtime & Socket.IO Integration Tests', () => {
       });
       assert.strictEqual(predictionAck.success, true);
       assert.strictEqual(predictionAck.room, 'prediction');
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it('denies private rooms to anonymous sockets', async () => {
+    const client = await createClientSocket(null);
+    try {
+      const ticketAck = await new Promise<SubscriptionAck>((resolve) => {
+        client.emit(REALTIME_TOPICS.TICKET_SUBSCRIBE, { ticketId: 'unknown' }, resolve);
+      });
+      const userAck = await new Promise<SubscriptionAck>((resolve) => {
+        client.emit(REALTIME_TOPICS.USER_SUBSCRIBE, { userId: custClerkId }, resolve);
+      });
+      const footfallAck = await new Promise<SubscriptionAck>((resolve) => {
+        client.emit(REALTIME_TOPICS.FOOTFALL_SUBSCRIBE, {}, resolve);
+      });
+      assert.equal(ticketAck.success, false);
+      assert.equal(userAck.success, false);
+      assert.equal(footfallAck.success, false);
     } finally {
       client.disconnect();
     }

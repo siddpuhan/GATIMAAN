@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 import { TicketDTO, QueuePositionDTO, TicketUpdatedPayload } from '@gatimaan/shared';
 import { TicketLiveCard } from '../components/customer/TicketLiveCard.js';
@@ -18,6 +19,7 @@ import {
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 export function TicketTrackingPage() {
+  const { getToken } = useAuth();
   const { id: ticketId } = useParams<{ id: string }>();
   const location = useLocation();
   const initialTicket = (location.state as { initialTicket?: TicketDTO } | undefined)?.initialTicket;
@@ -37,9 +39,11 @@ export function TicketTrackingPage() {
   const fetchTicketData = useCallback(async (id: string) => {
     try {
       setError(null);
+      const token = await getToken();
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const [ticketRes, posRes] = await Promise.all([
-        fetch(`${API_BASE}/api/tickets/${id}`),
-        fetch(`${API_BASE}/api/tickets/${id}/position`),
+        fetch(`${API_BASE}/api/tickets/${id}`, { headers }),
+        fetch(`${API_BASE}/api/tickets/${id}/position`, { headers }),
       ]);
 
       if (!ticketRes.ok) {
@@ -69,7 +73,7 @@ export function TicketTrackingPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [getToken]);
 
   useEffect(() => {
     if (ticketId) {
@@ -115,7 +119,9 @@ export function TicketTrackingPage() {
           );
         } else if (ticketId) {
           // Re-fetch position only when still waiting and queue state advances
-          fetch(`${API_BASE}/api/tickets/${ticketId}/position`)
+          getToken().then((token) => fetch(`${API_BASE}/api/tickets/${ticketId}/position`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          }))
             .then((r) => (r.ok ? r.json() : null))
             .then((pos) => {
               if (pos) setPositionData(pos);
@@ -126,7 +132,7 @@ export function TicketTrackingPage() {
         }
       }
     },
-    [resolvedTicketId, ticket?.id, ticketId]
+    [resolvedTicketId, ticket?.id, ticketId, getToken]
   );
 
   useTicketSubscription(resolvedTicketId, handleRealtimeUpdate);
@@ -150,9 +156,11 @@ export function TicketTrackingPage() {
     try {
       setIsCancelling(true);
       setCancelError(null);
+      const token = await getToken();
 
       const res = await fetch(`${API_BASE}/api/tickets/${targetId}/cancel`, {
         method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
 
       if (!res.ok) {

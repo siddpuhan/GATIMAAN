@@ -57,6 +57,11 @@ export function CitizenServicesPage() {
 
   // 2. Check for an active ticket in local storage
   const checkActiveTicket = useCallback(async () => {
+    if (!isSignedIn) {
+      setActiveTicket(null);
+      setIsCheckingActiveTicket(false);
+      return;
+    }
     const storedId = getActiveTicketId();
     if (!storedId) {
       setIsCheckingActiveTicket(false);
@@ -64,7 +69,10 @@ export function CitizenServicesPage() {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/api/tickets/${storedId}`);
+      const token = await getToken();
+      const res = await fetch(`${API_BASE}/api/tickets/${storedId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const ticketData: TicketDTO = await res.json();
         if (isActiveStatus(ticketData.status)) {
@@ -82,7 +90,7 @@ export function CitizenServicesPage() {
     } finally {
       setIsCheckingActiveTicket(false);
     }
-  }, []);
+  }, [getToken, isSignedIn]);
 
   useEffect(() => {
     fetchServices();

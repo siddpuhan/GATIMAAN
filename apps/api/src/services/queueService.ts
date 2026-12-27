@@ -3,6 +3,7 @@ import {
   QueuePositionDTO,
   IssueTicketInput,
   TicketStatus,
+  UserRole,
   REALTIME_EVENTS,
 } from '@gatimaan/shared';
 import { prisma } from '../db/client.js';
@@ -12,9 +13,16 @@ import {
   NotFoundError,
   ConflictError,
   BadRequestError,
+  ForbiddenError,
 } from '../errors/appErrors.js';
 
 export class QueueService {
+  private assertTicketAccess(ticketUserId: string | null, actor: { id: string; role: UserRole }): void {
+    if (actor.role === UserRole.ADMIN || actor.role === UserRole.OPERATOR || ticketUserId === actor.id) {
+      return;
+    }
+    throw new ForbiddenError('You cannot access this ticket');
+  }
   /**
    * Helper to compute and emit the current queue state for a service.
    * Runs asynchronously outside of transactional critical paths.
@@ -163,7 +171,7 @@ export class QueueService {
   /**
    * Retrieve ticket by database UUID or human-facing ticketNumber.
    */
-  async getTicketById(identifier: string): Promise<TicketDTO> {
+  async getTicketById(identifier: string, actor: { id: string; role: UserRole }): Promise<TicketDTO> {
     const cleanId = identifier.trim();
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
@@ -208,6 +216,8 @@ export class QueueService {
     if (!ticket) {
       throw new NotFoundError(`Ticket with ID '${identifier}' not found`);
     }
+
+    this.assertTicketAccess(ticket.userId, actor);
 
     return {
       id: ticket.id,
@@ -291,7 +301,7 @@ export class QueueService {
    * Calculate dynamic queue position and estimated wait time in a single optimized DB roundtrip.
    * Supports lookup by database UUID or human-facing ticketNumber.
    */
-  async getQueuePosition(identifier: string): Promise<QueuePositionDTO> {
+  async getQueuePosition(identifier: string, actor: { id: string; role: UserRole }): Promise<QueuePositionDTO> {
     const cleanId = identifier.trim();
 
     const rows = await prisma.$queryRaw<
@@ -305,6 +315,7 @@ export class QueueService {
         priority: number;
         created_at: Date;
         issued_at: Date;
+        user_id: string | null;
         ahead_count: number | bigint | string;
       }>
     >`
@@ -318,6 +329,7 @@ export class QueueService {
         t.priority,
         t.created_at,
         t.issued_at,
+        t.user_id,
         CASE 
           WHEN t.status != 'WAITING' THEN 0
           ELSE (
@@ -343,6 +355,7 @@ export class QueueService {
     }
 
     const row = rows[0];
+    this.assertTicketAccess(row.user_id, actor);
     const aheadCount = Number(row.ahead_count) || 0;
     const isWaiting = row.status === 'WAITING';
     const position = isWaiting ? aheadCount + 1 : 0;
@@ -856,16 +869,16 @@ export class QueueService {
    */
   async cancelTicket(
     identifier: string,
-    _userId?: string | null
+    actor: { id: string; role: UserRole }
   ): Promise<TicketDTO> {
     const cleanId = identifier.trim();
 
     const ticket = await prisma.$transaction(
       async (tx) => {
         const tickets = await tx.$queryRaw<
-          Array<{ id: string; status: string }>
+          Array<{ id: string; status: string; user_id: string | null }>
         >`
-          SELECT id, status FROM "tickets"
+          SELECT id, status, user_id FROM "tickets"
           WHERE id = ${cleanId} OR UPPER(ticket_number) = UPPER(${cleanId})
           ORDER BY created_at DESC
           LIMIT 1
@@ -877,6 +890,7 @@ export class QueueService {
         }
 
         const t = tickets[0];
+        this.assertTicketAccess(t.user_id, actor);
 
         if (t.status !== 'WAITING' && t.status !== 'CALLED') {
           throw new ConflictError(

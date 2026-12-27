@@ -3,6 +3,16 @@ import { io, Socket } from 'socket.io-client';
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 let socketInstance: Socket | null = null;
+let tokenProvider: (() => Promise<string | null>) | null = null;
+let activeUserId: string | null = null;
+
+export function setSocketTokenProvider(provider: () => Promise<string | null>, userId: string | null): void {
+  tokenProvider = provider;
+  if (activeUserId !== userId) {
+    activeUserId = userId;
+    if (socketInstance) socketInstance.disconnect().connect();
+  }
+}
 
 export function getSocket(): Socket {
   if (!socketInstance) {
@@ -10,6 +20,13 @@ export function getSocket(): Socket {
       autoConnect: true,
       withCredentials: true,
       transports: ['websocket', 'polling'],
+      auth: async (callback) => {
+        try {
+          callback({ token: await tokenProvider?.() });
+        } catch {
+          callback({ token: null });
+        }
+      },
     });
   }
   return socketInstance;

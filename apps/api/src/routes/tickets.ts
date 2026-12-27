@@ -38,10 +38,13 @@ ticketsRouter.post(
 // GET /api/tickets/:id - Retrieve ticket details
 ticketsRouter.get(
   '/api/tickets/:id',
+  requireAuth,
+  syncUserMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-      const ticket = await queueService.getTicketById(id);
+      if (!req.user) throw new BadRequestError('Authenticated user context required');
+      const ticket = await queueService.getTicketById(id, req.user);
       res.status(200).json(ticket);
     } catch (err) {
       next(err);
@@ -52,10 +55,13 @@ ticketsRouter.get(
 // GET /api/tickets/:id/position - Retrieve dynamic queue position
 ticketsRouter.get(
   '/api/tickets/:id/position',
+  requireAuth,
+  syncUserMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-      const position = await queueService.getQueuePosition(id);
+      if (!req.user) throw new BadRequestError('Authenticated user context required');
+      const position = await queueService.getQueuePosition(id, req.user);
       res.status(200).json(position);
     } catch (err) {
       next(err);
@@ -186,11 +192,13 @@ ticketsRouter.post(
 // POST /api/tickets/:id/cancel - Cancel a waiting or called ticket
 ticketsRouter.post(
   '/api/tickets/:id/cancel',
+  requireAuth,
+  syncUserMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-      const userId = req.user?.id || null;
-      const ticket = await queueService.cancelTicket(id, userId);
+      if (!req.user) throw new BadRequestError('Authenticated user context required');
+      const ticket = await queueService.cancelTicket(id, req.user);
 
       res.status(200).json({
         message: `Ticket ${ticket.ticketNumber} cancelled successfully`,
