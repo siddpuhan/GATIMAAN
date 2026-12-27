@@ -1,16 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import {
   FootfallSummaryDTO,
   FootfallSnapshotDTO,
   FootfallEventWithDeviceDTO,
-  DeviceDTO,
-  DeviceType,
-  FootfallUpdatedPayload,
   FootfallEventType,
 } from '@gatimaan/shared';
-import { useFootfallSubscription } from '../hooks/useRealtime.js';
-import { useSocketConnection, useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
 import { LoadingState, ErrorState } from '../components/ui/FeedbackStates.js';
@@ -36,65 +31,6 @@ function formatExactTime(timestamp: string | Date | null | undefined): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-function getDeviceHealthStatus(lastSeenAt: string | Date | null | undefined, isActive = true): {
-  isOnline: boolean;
-  label: string;
-  dotColor: string;
-  badgeBg: string;
-  textColor: string;
-} {
-  if (!isActive) {
-    return {
-      isOnline: false,
-      label: 'Deactivated',
-      dotColor: 'bg-rose-500',
-      badgeBg: 'bg-rose-50 border-rose-200',
-      textColor: 'text-rose-800',
-    };
-  }
-
-  if (!lastSeenAt) {
-    return {
-      isOnline: false,
-      label: 'Standby · No telemetry today',
-      dotColor: 'bg-slate-400',
-      badgeBg: 'bg-slate-100 border-slate-200',
-      textColor: 'text-slate-600',
-    };
-  }
-
-  const date = new Date(lastSeenAt);
-  const now = new Date();
-  const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
-
-  if (diffSec <= 120) {
-    return {
-      isOnline: true,
-      label: `Online · Seen ${diffSec < 5 ? 'just now' : `${diffSec}s ago`}`,
-      dotColor: 'bg-[#18B981]',
-      badgeBg: 'bg-emerald-50 border-emerald-200',
-      textColor: 'text-emerald-800',
-    };
-  } else if (diffSec < 3600) {
-    const mins = Math.floor(diffSec / 60);
-    return {
-      isOnline: false,
-      label: `Standby · Seen ${mins}m ago`,
-      dotColor: 'bg-amber-500',
-      badgeBg: 'bg-amber-50 border-amber-200',
-      textColor: 'text-amber-800',
-    };
-  } else {
-    const hours = Math.floor(diffSec / 3600);
-    return {
-      isOnline: false,
-      label: `Offline · Seen ${hours}h ago`,
-      dotColor: 'bg-slate-400',
-      badgeBg: 'bg-slate-100 border-slate-200',
-      textColor: 'text-slate-600',
-    };
-  }
-}
 
 export function FootfallIntelligencePage() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
@@ -103,29 +39,10 @@ export function FootfallIntelligencePage() {
   const [summary, setSummary] = useState<FootfallSummaryDTO | null>(null);
   const [snapshots, setSnapshots] = useState<FootfallSnapshotDTO[]>([]);
   const [events, setEvents] = useState<FootfallEventWithDeviceDTO[]>([]);
-  const [devices, setDevices] = useState<DeviceDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastEventFlashId, setLastEventFlashId] = useState<string | null>(null);
 
-  // Motion Detection State
-  const [motionDetected, setMotionDetected] = useState(false);
-  const [lastMotionTime, setLastMotionTime] = useState<string | null>(null);
-  const [lastMotionEvent, setLastMotionEvent] = useState<FootfallUpdatedPayload | null>(null);
-  const motionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Clear pending motion reset timeout on component unmount
-  useEffect(() => {
-    return () => {
-      if (motionTimeoutRef.current) {
-        clearTimeout(motionTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  // Realtime Connection
-  const { liveState, connected: isSocketConnected } = useSocketConnection();
 
   // Primary Data Fetcher
   const fetchFootfallData = useCallback(async (isManualRefresh = false) => {
@@ -138,11 +55,10 @@ export function FootfallIntelligencePage() {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const [summaryRes, snapshotsRes, eventsRes, devicesRes] = await Promise.all([
+      const [summaryRes, snapshotsRes, eventsRes] = await Promise.all([
         fetch(`${API_BASE}/api/footfall/current`, { headers }),
         fetch(`${API_BASE}/api/footfall/snapshots`, { headers }),
         fetch(`${API_BASE}/api/footfall/events?limit=30`, { headers }),
-        fetch(`${API_BASE}/api/footfall/devices`, { headers }),
       ]);
 
       if (!summaryRes.ok) {
@@ -162,10 +78,6 @@ export function FootfallIntelligencePage() {
         setEvents(eventsData);
       }
 
-      if (devicesRes.ok) {
-        const devicesData: DeviceDTO[] = await devicesRes.json();
-        setDevices(devicesData);
-      }
 
       setError(null);
     } catch (err) {
@@ -182,90 +94,6 @@ export function FootfallIntelligencePage() {
     }
   }, [isLoaded, isSignedIn, fetchFootfallData]);
 
-  // Reconnection Auto-Recovery
-  useOnSocketReconnect(() => {
-    void fetchFootfallData();
-  });
-
-  // Realtime Ingestion Handler (Live Hardware Push)
-  const handleFootfallUpdated = useCallback(
-    (payload: FootfallUpdatedPayload) => {
-      // 1. Motion detection trigger on physical IN footfall event
-      if (payload.eventType === FootfallEventType.IN) {
-        setMotionDetected(true);
-        setLastMotionTime(payload.timestamp || new Date().toISOString());
-        setLastMotionEvent(payload);
-
-        if (motionTimeoutRef.current) {
-          clearTimeout(motionTimeoutRef.current);
-        }
-
-        // Return indicator to SENSOR READY after 2.5 seconds of inactivity
-        motionTimeoutRef.current = setTimeout(() => {
-          setMotionDetected(false);
-        }, 2500);
-      }
-
-      // 2. Update live summary metrics
-      setSummary((prev) => {
-        if (!prev) {
-          return {
-            currentOccupancy: payload.currentOccupancy,
-            todayCountIn: payload.eventType === FootfallEventType.IN ? 1 : 0,
-            todayCountOut: payload.eventType === FootfallEventType.OUT ? 1 : 0,
-            peakOccupancyToday: payload.currentOccupancy,
-            lastEventAt: payload.timestamp,
-          };
-        }
-        return {
-          ...prev,
-          currentOccupancy: payload.currentOccupancy,
-          todayCountIn: payload.eventType === FootfallEventType.IN ? prev.todayCountIn + 1 : prev.todayCountIn,
-          todayCountOut: payload.eventType === FootfallEventType.OUT ? prev.todayCountOut + 1 : prev.todayCountOut,
-          peakOccupancyToday: Math.max(prev.peakOccupancyToday, payload.currentOccupancy),
-          lastEventAt: payload.timestamp,
-        };
-      });
-
-      // 3. Prepend event to live feed
-      const tempId = `live-${Date.now()}`;
-      setLastEventFlashId(tempId);
-      setTimeout(() => setLastEventFlashId(null), 2500);
-
-      setEvents((prev) => {
-        const newEvent: FootfallEventWithDeviceDTO = {
-          id: tempId,
-          deviceId: payload.gateId,
-          clientEventId: `live-${Date.now()}`,
-          eventType: payload.eventType,
-          occurredAt: payload.timestamp,
-          metadata: {
-            sensor: 'HC-SR04',
-            source: 'arduino-uno',
-          },
-          createdAt: payload.timestamp,
-          device: {
-            id: payload.gateId,
-            deviceId: payload.gateId,
-            name: payload.gateId === 'GATE-01' ? 'Main Entry Gate 1' : payload.gateId,
-            location: 'Ground Floor Entry',
-            deviceType: DeviceType.GATE,
-            isActive: true,
-            lastSeenAt: payload.timestamp,
-          },
-        };
-        return [newEvent, ...prev.slice(0, 49)];
-      });
-
-      // 4. Update device lastSeenAt
-      setDevices((prev) =>
-        prev.map((d) => (d.deviceId === payload.gateId ? { ...d, lastSeenAt: payload.timestamp } : d))
-      );
-    },
-    []
-  );
-
-  useFootfallSubscription(handleFootfallUpdated);
 
   // Hourly Chart Data Preparation
   const hourlyChartData = useMemo(() => {
@@ -294,17 +122,6 @@ export function FootfallIntelligencePage() {
     return { data, maxCountIn };
   }, [snapshots]);
 
-  // Primary IoT Gate
-  const primaryGate = useMemo(() => {
-    return devices.find((d) => d.deviceId === 'GATE-01') || devices[0] || null;
-  }, [devices]);
-
-  const gateHealth = useMemo(() => {
-    return getDeviceHealthStatus(
-      primaryGate?.lastSeenAt || summary?.lastEventAt,
-      primaryGate?.isActive ?? true
-    );
-  }, [primaryGate, summary?.lastEventAt]);
 
   if (!isLoaded || isLoading) {
     return <LoadingState message="Loading Footfall Intelligence Telemetry..." />;
@@ -327,26 +144,11 @@ export function FootfallIntelligencePage() {
         <div>
           <h1 className="text-2xl font-bold text-[#0B1220] tracking-tight">Footfall Intelligence</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Physical IoT gate telemetry, real-time occupancy metrics, and hourly arrival trends
+            Recorded occupancy metrics and hourly arrival trends
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Socket Connection Pill */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#0B1220]/15 text-xs text-slate-700 font-medium shadow-2xs">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isSocketConnected
-                  ? 'bg-[#18B981] animate-pulse'
-                  : liveState === 'reconnecting'
-                  ? 'bg-amber-500 animate-pulse'
-                  : 'bg-slate-400'
-              }`}
-            />
-            <span className="font-semibold text-[#0B1220]">
-              {isSocketConnected ? 'Live Stream Active' : liveState === 'reconnecting' ? 'Reconnecting…' : 'Offline'}
-            </span>
-          </div>
 
           <Button
             variant="secondary"
@@ -360,19 +162,9 @@ export function FootfallIntelligencePage() {
         </div>
       </div>
 
-      {/* 2. Hardware Notice Banner */}
-      <div className="p-4 bg-slate-900 text-slate-200 rounded-2xl border border-slate-800 shadow-xs flex items-start gap-3 text-xs">
-        <span className="text-lg shrink-0">📡</span>
-        <div className="space-y-0.5">
-          <span className="font-bold text-white block">Physical IoT Hardware Status · Entry-Only Prototype</span>
-          <p className="text-slate-300 leading-relaxed text-[11px]">
-            The active hardware unit consists of an <strong>Arduino UNO</strong> and an <strong>HC-SR04 Ultrasonic Distance Sensor</strong> deployed at <strong>Main Entry Gate 1 (GATE-01)</strong>. Telemetry reliably records incoming footfall events (<code>ENTRY → IN</code>). Bidirectional exit tracking requires dual-sensor placement and is marked as entry-only for this deployment.
-          </p>
-        </div>
-      </div>
 
       {/* 3. Core KPI Telemetry Grid (5 Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-3.5">
         {/* Current Occupancy */}
         <div className="p-4 bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs space-y-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -394,7 +186,7 @@ export function FootfallIntelligencePage() {
           <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-600">
             +{summary?.todayCountIn ?? 0}
           </div>
-          <p className="text-xs text-slate-500">Recorded by Gate 1 sensor</p>
+          <p className="text-xs text-slate-500">Entries recorded today</p>
         </div>
 
         {/* Peak Occupancy */}
@@ -408,79 +200,12 @@ export function FootfallIntelligencePage() {
           <p className="text-xs text-slate-500">Highest concurrent volume</p>
         </div>
 
-        {/* IoT Gate Telemetry - Dark Navy Card */}
-        <div className="p-4 bg-[#0B1220] text-white rounded-2xl border border-[#0B1220] shadow-sm space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-            IoT Gate 1 Status
-          </span>
-          <div className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-            <span className={`w-2.5 h-2.5 rounded-full ${gateHealth.dotColor} ${gateHealth.isOnline ? 'animate-pulse' : ''}`} />
-            <span>{gateHealth.isOnline ? 'Online' : 'Standby'}</span>
-          </div>
-          <p className="text-[11px] text-slate-400 truncate">
-            {summary?.lastEventAt ? `Last pulse: ${getRelativeTime(summary.lastEventAt)}` : 'No events today'}
-          </p>
-        </div>
-
-        {/* Real-Time Motion Detection Indicator Card */}
-        <div
-          className={`p-4 rounded-2xl border transition-all duration-300 shadow-2xs space-y-1 relative overflow-hidden flex flex-col justify-between ${
-            motionDetected
-              ? 'bg-emerald-950 text-white border-[#10B981] shadow-emerald-950/40 ring-2 ring-[#10B981]/60'
-              : 'bg-white text-[#0B1220] border-[#0B1220]/15'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-[11px] font-bold uppercase tracking-wider block ${
-                motionDetected ? 'text-emerald-400' : 'text-slate-400'
-              }`}
-            >
-              Live Sensor
-            </span>
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
-                motionDetected
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {lastMotionEvent?.gateId || primaryGate?.deviceId || 'GATE-01'}
-            </span>
-          </div>
-
-          <div className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2 pt-0.5">
-            <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                motionDetected
-                  ? 'bg-[#10B981] animate-pulse shadow-sm shadow-[#10B981]'
-                  : 'bg-blue-500'
-              }`}
-            />
-            <span className={motionDetected ? 'text-emerald-300' : 'text-[#0B1220]'}>
-              {motionDetected ? 'MOTION DETECTED' : 'SENSOR READY'}
-            </span>
-          </div>
-
-          <div className="pt-0.5 space-y-0.5">
-            <p className={`text-xs truncate font-semibold ${motionDetected ? 'text-emerald-100' : 'text-slate-700'}`}>
-              {lastMotionEvent?.gateId === 'GATE-01' || (!lastMotionEvent && (primaryGate?.deviceId === 'GATE-01' || !primaryGate))
-                ? 'Main Entry Gate 1'
-                : primaryGate?.name || 'Main Entry Gate 1'}
-            </p>
-            <p className={`text-[11px] truncate ${motionDetected ? 'text-emerald-300 font-medium' : 'text-slate-500'}`}>
-              {motionDetected
-                ? `Detected ${getRelativeTime(lastMotionTime)} · ENTRY recorded`
-                : 'Waiting for entry...'}
-            </p>
-          </div>
-        </div>
       </div>
 
       {/* 4. Section: Hourly Arrival Trends + Hardware Device Status */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Hourly Distribution (7 cols) */}
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-12">
           <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
             <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
               <div>
@@ -498,7 +223,7 @@ export function FootfallIntelligencePage() {
                   <span className="text-2xl block">📊</span>
                   <p>No hourly snapshots generated yet for today.</p>
                   <p className="text-[11px] text-slate-500">
-                    Snapshots are compiled automatically as physical events are streamed from GATE-01.
+                    No hourly snapshots are available for today.
                   </p>
                 </div>
               ) : (
@@ -545,83 +270,15 @@ export function FootfallIntelligencePage() {
           </div>
         </div>
 
-        {/* Hardware Device Telemetry Card (5 cols) */}
-        <div className="lg:col-span-5">
-          <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
-            <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-[#0B1220] tracking-tight">IoT Hardware Telemetry</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Physical device status and gateway health</p>
-              </div>
-              <span className="text-[11px] font-mono font-bold text-slate-500">GATE-01</span>
-            </div>
-
-            <div className="p-5 space-y-3.5 text-xs">
-              {/* Primary Gate Summary Box */}
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/90 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-bold text-[#0B1220] text-sm">
-                      {primaryGate?.name || 'Main Entry Gate 1'}
-                    </h4>
-                    <span className="text-[11px] text-slate-500 block">
-                      Location: {primaryGate?.location || 'Ground Floor Entry'}
-                    </span>
-                  </div>
-
-                  <div className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 ${gateHealth.badgeBg} ${gateHealth.textColor}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${gateHealth.dotColor} ${gateHealth.isOnline ? 'animate-pulse' : ''}`} />
-                    <span>{gateHealth.isOnline ? 'Online' : 'Standby'}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70 text-[11px]">
-                  <div>
-                    <span className="text-slate-400 block font-medium">Device Identifier</span>
-                    <span className="font-mono font-bold text-[#0B1220]">
-                      {primaryGate?.deviceId || 'GATE-01'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-medium">Hardware Class</span>
-                    <span className="font-medium text-slate-700">Arduino Uno + HC-SR04</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-medium">Last Physical Ping</span>
-                    <span className="font-mono font-medium text-slate-700">
-                      {formatExactTime(primaryGate?.lastSeenAt || summary?.lastEventAt)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-medium">Live Motion Sensor</span>
-                    <span className={`font-semibold flex items-center gap-1.5 ${motionDetected ? 'text-emerald-700' : 'text-blue-700'}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${motionDetected ? 'bg-[#18B981] animate-ping' : 'bg-blue-500'}`} />
-                      {motionDetected ? 'MOTION DETECTED' : 'SENSOR READY'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Protocol Spec */}
-              <div className="p-3 bg-slate-900 text-slate-300 rounded-xl border border-slate-800 space-y-1 font-mono text-[11px]">
-                <span className="text-slate-400 font-bold block">Gateway Endpoint Contract</span>
-                <p className="text-white text-xs">POST /api/iot/footfall</p>
-                <p className="text-slate-400 text-[10px]">
-                  Auth: SHA-256 (x-device-id, x-device-key) · Idempotent UUID
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* 5. Live Physical Event Stream Feed */}
+      {/* 5. Recorded Footfall Events Feed */}
       <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
         <div className="p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Live Physical Event Stream</h3>
+            <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Recorded Footfall Events</h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Chronological log of real-time footfall arrivals captured by the ultrasonic gate prototype
+              Chronological log of recorded footfall events
             </p>
           </div>
 
@@ -638,7 +295,7 @@ export function FootfallIntelligencePage() {
               <span className="text-2xl block">🚶</span>
               <p className="font-medium text-slate-600">No footfall events recorded yet today.</p>
               <p className="text-[11px] text-slate-400">
-                Trigger the HC-SR04 ultrasonic sensor at Gate 1 to generate a live ENTRY event.
+                No recorded footfall events are available.
               </p>
             </div>
           ) : (
@@ -656,15 +313,12 @@ export function FootfallIntelligencePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {events.map((ev) => {
-                    const isFlashing = ev.id === lastEventFlashId;
-                    const deviceName = ev.device?.name || (ev.deviceId === 'GATE-01' ? 'Main Entry Gate 1' : ev.deviceId);
+                    const deviceName = ev.device?.name || ev.deviceId;
 
                     return (
                       <tr
                         key={ev.id || ev.clientEventId}
-                        className={`transition-colors duration-500 ${
-                          isFlashing ? 'bg-emerald-100/60 font-medium' : 'hover:bg-slate-50/60'
-                        }`}
+                        className="transition-colors duration-500 hover:bg-slate-50/60"
                       >
                         {/* Time */}
                         <td className="py-3 px-4 font-mono font-medium text-slate-700 whitespace-nowrap">
@@ -698,10 +352,10 @@ export function FootfallIntelligencePage() {
                         {/* Sensor Source */}
                         <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
                           <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[11px] text-slate-700">
-                            {(ev.metadata?.sensor as string) || 'HC-SR04'}
+                            {(ev.metadata?.sensor as string) || 'Unknown'}
                           </span>
                           <span className="text-slate-400 text-[11px] ml-1.5">
-                            ({(ev.metadata?.source as string) || 'arduino-uno'})
+                            ({(ev.metadata?.source as string) || 'unknown'})
                           </span>
                         </td>
 

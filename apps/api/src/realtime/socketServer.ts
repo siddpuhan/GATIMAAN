@@ -19,13 +19,36 @@ export function initSocketServer(httpServer: HttpServer): Server {
     return ioInstance;
   }
 
-  const allowedOrigins = config.corsOrigin.includes(',')
+  const configuredOrigins = config.corsOrigin.includes(',')
     ? config.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean)
-    : config.corsOrigin;
+    : [config.corsOrigin];
+
+  const allowedOrigins = [
+    ...new Set([
+      ...configuredOrigins,
+      'http://localhost:5173',
+      'http://localhost:3000',
+      'http://localhost:4173',
+      'http://127.0.0.1:5173',
+      'http://127.0.0.1:3000',
+      'http://127.0.0.1:4173',
+    ]),
+  ];
 
   const io = new Server(httpServer, {
     cors: {
-      origin: allowedOrigins,
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (
+          config.nodeEnv !== 'production' ||
+          allowedOrigins.includes(origin) ||
+          origin.startsWith('http://localhost:') ||
+          origin.startsWith('http://127.0.0.1:')
+        ) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
       credentials: true,
     },
   });

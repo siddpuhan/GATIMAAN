@@ -8,6 +8,7 @@ import {
 import { ServiceCard } from './ServiceCard.js';
 import { getSocket } from '../../lib/socket.js';
 import { LoadingState, EmptyState, ErrorState } from '../ui/FeedbackStates.js';
+import { useLanguage } from '../../i18n/index.js';
 
 interface ServiceGridProps {
   services: ServiceDTO[];
@@ -147,6 +148,7 @@ export function ServiceGrid({
   onIssueTicket,
   onRetry,
 }: ServiceGridProps) {
+  const { t, language } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('all');
   const [telemetryMap, setTelemetryMap] = useState<
@@ -229,13 +231,13 @@ export function ServiceGrid({
   }, [filteredServices, selectedCategoryTab]);
 
   if (isLoading) {
-    return <LoadingState message="Loading available services..." />;
+    return <LoadingState message={t('common.loading')} />;
   }
 
   if (error) {
     return (
       <ErrorState
-        title="Unable to Load Services"
+        title={t('common.error')}
         message="We couldn't load the available services. Please check your connection and try again."
         onRetry={onRetry}
       />
@@ -249,10 +251,10 @@ export function ServiceGrid({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 className="text-xl sm:text-2xl font-black text-[#0B1730] tracking-tight">
-              Department Service Catalogues
+              {t('services.title')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
-              Browse public services across MP Online departments and issue a digital queue pass.
+              {t('services.subtitle')}
             </p>
           </div>
 
@@ -261,7 +263,7 @@ export function ServiceGrid({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by service or certificate (e.g. Domicile, Aadhaar, Caste)..."
+              placeholder={t('services.searchPlaceholder')}
               className="w-full pl-10 pr-9 py-2.5 bg-[#F8FAFC] border border-slate-300 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-[#0B1730] focus:border-[#0B1730] transition shadow-2xs"
             />
             <svg
@@ -302,11 +304,12 @@ export function ServiceGrid({
                 : 'bg-[#F4F7FA] text-slate-700 hover:bg-slate-200 border border-slate-200'
             }`}
           >
-            All Departments ({services.length})
+            {t('services.allDeptsCount', { count: String(services.length) })}
           </button>
           {CATEGORY_DEFINITIONS.map((cat) => {
             const count = services.filter((s) => cat.codes.includes(s.code)).length;
             if (count === 0) return null;
+            const catLabel = language === 'hi' ? cat.hindiName : cat.name;
             return (
               <button
                 key={cat.id}
@@ -319,7 +322,7 @@ export function ServiceGrid({
                 }`}
               >
                 <span className="shrink-0">{renderCategoryIcon(cat.id, 'w-3.5 h-3.5')}</span>
-                <span>{cat.name}</span>
+                <span>{catLabel}</span>
                 <span className="text-[10px] opacity-75">({count})</span>
               </button>
             );
@@ -330,11 +333,11 @@ export function ServiceGrid({
       {/* Grouped Category Sections */}
       {groupedCategories.length === 0 ? (
         <EmptyState
-          title="No matching services found"
+          title={t('services.emptyTitle')}
           message={
             searchQuery
               ? `No services matching "${searchQuery}". Try a different keyword.`
-              : 'No services are currently available in this department.'
+              : t('services.emptyDesc')
           }
           action={
             searchQuery || selectedCategoryTab !== 'all'
@@ -350,46 +353,55 @@ export function ServiceGrid({
         />
       ) : (
         <div className="space-y-12">
-          {groupedCategories.map((category) => (
-            <section key={category.id} className="space-y-6">
-              {/* Unified Category Header */}
-              <div className="space-y-2 pb-3 border-b border-[#B8AEA4] px-0.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-9 h-9 rounded-lg bg-[#0B1220]/5 border border-[#B8AEA4] flex items-center justify-center shrink-0 text-[#0B1220]"
-                      aria-hidden="true"
-                    >
-                      {renderCategoryIcon(category.id, 'w-5 h-5')}
-                    </div>
-                    <h3 className="text-xl sm:text-2xl font-bold text-[#0B1220] tracking-tight">
-                      {category.name}
-                    </h3>
-                  </div>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0B1220] text-white border border-[#0B1220] shadow-2xs shrink-0">
-                    {category.services.length} {category.services.length === 1 ? 'Service' : 'Services'}
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-700 font-normal leading-relaxed pl-12">
-                  {category.hindiName} · {category.description}
-                </p>
-              </div>
+          {groupedCategories.map((category) => {
+            const mainCatName = language === 'hi' ? category.hindiName : category.name;
+            const subCatName = language === 'hi' ? category.name : category.hindiName;
+            const countBadge =
+              category.services.length === 1
+                ? t('services.serviceCount', { count: '1' })
+                : t('services.servicesCount', { count: String(category.services.length) });
 
-              {/* Service Cards Grid for Category (Wide 3-Column Desktop Grid) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 xl:gap-6 items-stretch">
-                {category.services.map((service) => (
-                  <ServiceCard
-                    key={service.id}
-                    service={service}
-                    waitingCount={telemetryMap[service.id]?.waitingCount}
-                    estimatedWaitSeconds={telemetryMap[service.id]?.estimatedWaitSeconds}
-                    isIssuing={issuingServiceId === service.id}
-                    onIssueTicket={onIssueTicket}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+            return (
+              <section key={category.id} className="space-y-6">
+                {/* Unified Category Header */}
+                <div className="space-y-2 pb-3 border-b border-[#B8AEA4] px-0.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-9 h-9 rounded-lg bg-[#0B1220]/5 border border-[#B8AEA4] flex items-center justify-center shrink-0 text-[#0B1220]"
+                        aria-hidden="true"
+                      >
+                        {renderCategoryIcon(category.id, 'w-5 h-5')}
+                      </div>
+                      <h3 className="text-xl sm:text-2xl font-bold text-[#0B1220] tracking-tight">
+                        {mainCatName}
+                      </h3>
+                    </div>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0B1220] text-white border border-[#0B1220] shadow-2xs shrink-0">
+                      {countBadge}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-700 font-normal leading-relaxed pl-12">
+                    {subCatName} · {category.description}
+                  </p>
+                </div>
+
+                {/* Service Cards Grid for Category (Wide 3-Column Desktop Grid) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 xl:gap-6 items-stretch">
+                  {category.services.map((service) => (
+                    <ServiceCard
+                      key={service.id}
+                      service={service}
+                      waitingCount={telemetryMap[service.id]?.waitingCount}
+                      estimatedWaitSeconds={telemetryMap[service.id]?.estimatedWaitSeconds}
+                      isIssuing={issuingServiceId === service.id}
+                      onIssueTicket={onIssueTicket}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

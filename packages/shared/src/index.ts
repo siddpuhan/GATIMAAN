@@ -327,20 +327,6 @@ export interface SubscriptionAck {
 // IoT & Footfall Schemas & DTO Types (Phase 11)
 // ---------------------------------------------------------------------------
 
-export const IngestFootfallSchema = z.object({
-  clientEventId: z.string().min(1, 'Client event ID is required').max(100).trim(),
-  eventType: z.nativeEnum(FootfallEventType),
-  occurredAt: z.string().datetime().optional(),
-  metadata: z.record(z.string(), z.unknown()).optional().nullable(),
-});
-
-export type IngestFootfallInput = z.infer<typeof IngestFootfallSchema>;
-
-export const BatchIngestFootfallSchema = z.object({
-  events: z.array(IngestFootfallSchema).min(1, 'At least one event is required').max(500),
-});
-
-export type BatchIngestFootfallInput = z.infer<typeof BatchIngestFootfallSchema>;
 
 export const GetFootfallQuerySchema = z.object({
   from: z.string().datetime().optional(),
@@ -401,23 +387,6 @@ export interface FootfallSummaryDTO {
   todayCountOut: number;
   peakOccupancyToday: number;
   lastEventAt: Date | string | null;
-}
-
-export interface IngestFootfallResponseDTO {
-  success: boolean;
-  eventId: string;
-  clientEventId: string;
-  eventType: FootfallEventType;
-  currentOccupancy: number;
-  isDuplicate: boolean;
-  processedAt: string;
-}
-export interface BatchIngestFootfallResponseDTO {
-  success: boolean;
-  totalReceived: number;
-  inserted: number;
-  duplicates: number;
-  currentOccupancy: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,6 @@ import { authRouter } from './routes/auth.js';
 import { servicesRouter } from './routes/services.js';
 import { countersRouter } from './routes/counters.js';
 import { ticketsRouter } from './routes/tickets.js';
-import { iotRouter } from './routes/iot.js';
 import { footfallRouter } from './routes/footfall.js';
 import { predictionRouter } from './routes/prediction.js';
 import { notificationsRouter } from './routes/notifications.js';
@@ -16,8 +15,40 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 export function createApp(): Express {
   const app = express();
 
-  // Basic middleware
-  app.use(cors({ origin: config.corsOrigin, credentials: true }));
+  // Dynamic & multi-origin CORS middleware
+  const configuredOrigins = config.corsOrigin.includes(',')
+    ? config.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean)
+    : [config.corsOrigin];
+
+  const allowedOrigins = [
+    ...new Set([
+      ...configuredOrigins,
+      'http://localhost:5173',
+      'http://localhost:3000',
+      'http://localhost:4173',
+      'http://127.0.0.1:5173',
+      'http://127.0.0.1:3000',
+      'http://127.0.0.1:4173',
+    ]),
+  ];
+
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (
+          config.nodeEnv !== 'production' ||
+          allowedOrigins.includes(origin) ||
+          origin.startsWith('http://localhost:') ||
+          origin.startsWith('http://127.0.0.1:')
+        ) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
+      credentials: true,
+    })
+  );
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
@@ -40,11 +71,9 @@ export function createApp(): Express {
   app.use('/', servicesRouter);
   app.use('/', countersRouter);
   app.use('/', ticketsRouter);
-  app.use('/', iotRouter);
   app.use('/', footfallRouter);
   app.use('/', predictionRouter);
   app.use('/', notificationsRouter);
-
 
   // Error handling
   app.use(notFoundHandler);

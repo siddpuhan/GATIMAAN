@@ -7,6 +7,7 @@ import {
 } from '@gatimaan/shared';
 import { requireAuth, requireRole, syncUserMiddleware } from '../middleware/auth.js';
 import { countersService } from '../services/countersService.js';
+import { queueService } from '../services/queueService.js';
 import { BadRequestError } from '../errors/appErrors.js';
 
 export const countersRouter = Router();
@@ -41,6 +42,21 @@ countersRouter.get('/api/counters/:id', ...operationalGuard, async (req: Request
     next(err);
   }
 });
+
+// GET /api/counters/:id/active-ticket - Get active (CALLED/SERVING) ticket at this counter
+countersRouter.get(
+  '/api/counters/:id/active-ticket',
+  ...operationalGuard,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const ticket = await queueService.getActiveTicketForCounter(id);
+      res.status(200).json(ticket);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 // POST /api/counters - Create a new counter (ADMIN only)
 countersRouter.post('/api/counters', ...adminGuard, async (req: Request, res: Response, next: NextFunction) => {

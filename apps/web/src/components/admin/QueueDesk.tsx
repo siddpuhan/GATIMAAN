@@ -171,32 +171,62 @@ export function QueueDesk() {
     }
   }, [selectedServiceId, fetchQueueMetrics]);
 
-  // 2. Recover active ticket for desk from storage if present
-  const recoverActiveTicket = useCallback(async () => {
-    const storedTicketId = sessionStorage.getItem(STORAGE_TICKET_KEY);
-    if (!storedTicketId) return;
-
-    try {
-      const res = await fetch(`${API_BASE}/api/tickets/${storedTicketId}`);
-      if (res.ok) {
-        const ticket: TicketDTO = await res.json();
-        if (ticket.status === TicketStatus.CALLED || ticket.status === TicketStatus.SERVING) {
-          setActiveTicket(ticket);
-        } else {
-          sessionStorage.removeItem(STORAGE_TICKET_KEY);
-          setActiveTicket(null);
-        }
-      } else {
-        sessionStorage.removeItem(STORAGE_TICKET_KEY);
+  // 2. Fetch active ticket directly from server for the selected counter
+  const fetchActiveTicketForCounter = useCallback(
+    async (counterId: string | null) => {
+      if (!counterId) {
+        setActiveTicket(null);
+        return;
       }
-    } catch {
-      // Ignore recovery network failure
-    }
-  }, []);
+      try {
+        const token = await getToken();
+        const res = await fetch(`${API_BASE}/api/counters/${counterId}/active-ticket`, {
+          headers: {
+            Authorization: token ? `Bearer ${token}` : '',
+          },
+        });
+        if (res.ok) {
+          const ticket: TicketDTO | null = await res.json();
+          if (
+            ticket &&
+            (ticket.status === TicketStatus.CALLED || ticket.status === TicketStatus.SERVING)
+          ) {
+            setActiveTicket(ticket);
+            sessionStorage.setItem(STORAGE_TICKET_KEY, ticket.id);
+          } else {
+            setActiveTicket(null);
+            sessionStorage.removeItem(STORAGE_TICKET_KEY);
+          }
+        }
+      } catch {
+        // Fallback to local storage if network drop
+        const storedTicketId = sessionStorage.getItem(STORAGE_TICKET_KEY);
+        if (storedTicketId) {
+          try {
+            const res = await fetch(`${API_BASE}/api/tickets/${storedTicketId}`);
+            if (res.ok) {
+              const ticket: TicketDTO = await res.json();
+              if (
+                ticket.status === TicketStatus.CALLED ||
+                ticket.status === TicketStatus.SERVING
+              ) {
+                setActiveTicket(ticket);
+              }
+            }
+          } catch {
+            // Ignore fallback error
+          }
+        }
+      }
+    },
+    [getToken]
+  );
 
   useEffect(() => {
-    recoverActiveTicket();
-  }, [recoverActiveTicket]);
+    if (selectedCounterId) {
+      void fetchActiveTicketForCounter(selectedCounterId);
+    }
+  }, [selectedCounterId, fetchActiveTicketForCounter]);
 
   // Find currently selected counter object
   const selectedCounter = useMemo(() => {
@@ -267,8 +297,10 @@ export function QueueDesk() {
     if (selectedServiceId) {
       void fetchQueueMetrics(selectedServiceId);
     }
-    void recoverActiveTicket();
-  }, [fetchData, selectedServiceId, fetchQueueMetrics, recoverActiveTicket]);
+    if (selectedCounterId) {
+      void fetchActiveTicketForCounter(selectedCounterId);
+    }
+  }, [fetchData, selectedServiceId, selectedCounterId, fetchQueueMetrics, fetchActiveTicketForCounter]);
 
   useOnSocketReconnect(handleSocketReconnect);
 
@@ -327,6 +359,10 @@ export function QueueDesk() {
 
       if (!res.ok) {
         const data = await res.json();
+        // If 409 conflict, counter already has an unfinished ticket. Sync desk state immediately.
+        if (res.status === 409) {
+          void fetchActiveTicketForCounter(selectedCounterId);
+        }
         throw new Error(data.message || 'Failed to call next ticket');
       }
 

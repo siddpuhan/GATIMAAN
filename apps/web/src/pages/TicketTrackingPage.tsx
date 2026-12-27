@@ -4,6 +4,7 @@ import { TicketDTO, QueuePositionDTO, TicketUpdatedPayload } from '@gatimaan/sha
 import { TicketLiveCard } from '../components/customer/TicketLiveCard.js';
 import { CancelTicketModal } from '../components/customer/CancelTicketModal.js';
 import { YourTurnAlert } from '../components/customer/YourTurnAlert.js';
+import { ServiceCompletedAlert } from '../components/customer/ServiceCompletedAlert.js';
 import { LoadingState, ErrorState, AlertBanner } from '../components/ui/FeedbackStates.js';
 import { Badge } from '../components/ui/Badge.js';
 import { useTicketSubscription } from '../hooks/useRealtime.js';
@@ -250,6 +251,9 @@ export function TicketTrackingPage() {
 
       {/* Enhanced High-Priority Turn Alert Modal */}
       <YourTurnAlert ticket={ticket} />
+
+      {/* Enhanced Service Completed Modal */}
+      <ServiceCompletedAlert ticket={ticket} />
     </div>
   );
 }

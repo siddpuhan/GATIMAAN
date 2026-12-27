@@ -21,45 +21,6 @@ import { Button } from '../components/ui/Button.js';
 import { Badge, BadgeVariant } from '../components/ui/Badge.js';
 import { LoadingState } from '../components/ui/FeedbackStates.js';
 
-function getIotDeviceStatus(lastEventAt: string | Date | null | undefined): {
-  isOnline: boolean;
-  label: string;
-  dotColor: string;
-} {
-  if (!lastEventAt) {
-    return {
-      isOnline: false,
-      label: 'Standby · No IoT events recorded today',
-      dotColor: 'bg-slate-400',
-    };
-  }
-  const date = new Date(lastEventAt);
-  const now = new Date();
-  const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
-
-  if (diffSec <= 120) {
-    const timeText = diffSec < 5 ? 'Just now' : `${diffSec}s ago`;
-    return {
-      isOnline: true,
-      label: `Device online · Last seen ${timeText}`,
-      dotColor: 'bg-[#18B981]',
-    };
-  } else if (diffSec < 3600) {
-    const mins = Math.floor(diffSec / 60);
-    return {
-      isOnline: false,
-      label: `Device offline · Last seen ${mins}m ago`,
-      dotColor: 'bg-amber-500',
-    };
-  } else {
-    const hours = Math.floor(diffSec / 3600);
-    return {
-      isOnline: false,
-      label: `Device offline · Last seen ${hours}h ago`,
-      dotColor: 'bg-slate-400',
-    };
-  }
-}
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -562,7 +523,7 @@ export function AdminOverviewPage() {
             <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-[#0B1220] tracking-tight">Footfall</h3>
-                <p className="text-xs text-slate-500 mt-0.5">IoT entry and exit telemetry</p>
+                <p className="text-xs text-slate-500 mt-0.5">Recorded entries and exits</p>
               </div>
               <Link to="/admin/footfall">
                 <Button variant="ghost" size="sm" className="text-xs font-bold text-[#0B1220] hover:bg-slate-100">
@@ -603,18 +564,6 @@ export function AdminOverviewPage() {
                     {footfall?.peakOccupancyToday ?? 0}
                   </span>
                 </div>
-                {(() => {
-                  const iotStatus = getIotDeviceStatus(footfall?.lastEventAt);
-                  return (
-                    <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-200/70">
-                      <span className="text-slate-500">IoT Gate Status:</span>
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 text-right">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${iotStatus.dotColor} ${iotStatus.isOnline ? 'animate-pulse' : ''}`} />
-                        <span>{iotStatus.label}</span>
-                      </span>
-                    </div>
-                  );
-                })()}
               </div>
             </div>
           </div>

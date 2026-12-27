@@ -232,6 +232,62 @@ export class QueueService {
   }
 
   /**
+   * Retrieve active ticket currently assigned to a counter (CALLED or SERVING).
+   */
+  async getActiveTicketForCounter(counterId: string): Promise<TicketDTO | null> {
+    const ticketInclude = {
+      service: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          prefix: true,
+          avgDurationMinutes: true,
+        },
+      },
+      counter: {
+        select: {
+          id: true,
+          counterNumber: true,
+          name: true,
+        },
+      },
+    };
+
+    const ticket = await prisma.ticket.findFirst({
+      where: {
+        counterId,
+        status: { in: ['CALLED', 'SERVING'] },
+      },
+      orderBy: { updatedAt: 'desc' },
+      include: ticketInclude,
+    });
+
+    if (!ticket) return null;
+
+    return {
+      id: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      serviceId: ticket.serviceId,
+      counterId: ticket.counterId,
+      userId: ticket.userId,
+      status: ticket.status as TicketStatus,
+      priority: ticket.priority,
+      qrCode: ticket.qrCode,
+      issuedAt: ticket.issuedAt,
+      calledAt: ticket.calledAt,
+      servedAt: ticket.servedAt,
+      completedAt: ticket.completedAt,
+      cancelledAt: ticket.cancelledAt,
+      estimatedWaitSeconds: ticket.estimatedWaitSeconds,
+      createdAt: ticket.createdAt,
+      updatedAt: ticket.updatedAt,
+      service: ticket.service,
+      counter: ticket.counter,
+    };
+  }
+
+  /**
    * Calculate dynamic queue position and estimated wait time in a single optimized DB roundtrip.
    * Supports lookup by database UUID or human-facing ticketNumber.
    */

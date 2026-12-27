@@ -2,6 +2,7 @@ import React from 'react';
 import { ServiceDTO } from '@gatimaan/shared';
 import { formatWaitTime } from './WaitTimeDisplay.js';
 import { Button } from '../ui/Button.js';
+import { useLanguage } from '../../i18n/index.js';
 
 interface ServiceCardProps {
   service: ServiceDTO;
@@ -11,21 +12,6 @@ interface ServiceCardProps {
   onIssueTicket: (serviceId: string) => void;
 }
 
-const KNOWN_SERVICE_METADATA: Record<string, { hindi: string; category: string }> = {
-  DOM: { hindi: 'स्थानीय निवासी प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  INC: { hindi: 'आय प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  CAST: { hindi: 'जाति प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  EWS: { hindi: 'EWS आय एवं संपत्ति प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  LAND: { hindi: 'भू-अभिलेख', category: 'Revenue / Land Records' },
-  REV: { hindi: 'भू-अभिलेख एवं राजस्व', category: 'Revenue / Land Records' },
-  BTH: { hindi: 'जन्म प्रमाण पत्र', category: 'Municipal / Local Body Services' },
-  DTH: { hindi: 'मृत्यु प्रमाण पत्र', category: 'Municipal / Local Body Services' },
-  SAM: { hindi: 'समग्र ID / ई-KYC', category: 'Citizen Services' },
-  AAD: { hindi: 'आधार नामांकन / अपडेट', category: 'Aadhaar / Citizen Services' },
-  ADH: { hindi: 'आधार सेवा केंद्र', category: 'Aadhaar / Citizen Services' },
-  ELEC: { hindi: 'बिजली बिल / उपयोगिता भुगतान', category: 'Utility Services' },
-};
-
 export function ServiceCard({
   service,
   waitingCount,
@@ -33,9 +19,13 @@ export function ServiceCard({
   isIssuing,
   onIssueTicket,
 }: ServiceCardProps) {
-  const meta = KNOWN_SERVICE_METADATA[service.code];
-  const hindiTitle = meta?.hindi;
+  const { language, t, getServiceName, getServiceDescription } = useLanguage();
   const isQueueOpen = service.isActive;
+
+  const translatedName = getServiceName(service);
+  const primaryTitle = language === 'hi' ? translatedName : service.name;
+  const secondaryTitle = language === 'hi' ? (translatedName !== service.name ? service.name : null) : (translatedName !== service.name ? translatedName : null);
+  const description = getServiceDescription(service) || service.description || 'Public government service desk for digital token issuance.';
 
   return (
     <div className="bg-white rounded-2xl border border-[#B8AEA4] p-5 sm:p-6 hover:border-slate-900 transition-all duration-200 flex flex-col justify-between group">
@@ -43,37 +33,37 @@ export function ServiceCard({
         {/* Header: Prefix Identifier & Queue Availability */}
         <div className="flex items-center justify-between gap-2 mb-3">
           <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-bold bg-[#0B1220] text-white border border-[#0B1220] tracking-wider shadow-2xs">
-            Prefix: {service.prefix}
+            {language === 'hi' ? `प्रिफ़िक्स: ${service.prefix}` : `Prefix: ${service.prefix}`}
           </span>
 
           {isQueueOpen ? (
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-300">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-              Queue Open
+              {t('common.queueOpen')}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-300">
               <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-              Queue Closed
+              {t('common.queueClosed')}
             </span>
           )}
         </div>
 
-        {/* Primary English Title */}
+        {/* Primary Title */}
         <h3 className="text-base sm:text-lg font-black text-[#0B1730] group-hover:text-slate-950 transition-colors leading-snug">
-          {service.name}
+          {primaryTitle}
         </h3>
 
-        {/* Subtle Hindi Subtitle */}
-        {hindiTitle && (
+        {/* Subtle Secondary Bilingual Subtitle */}
+        {secondaryTitle && (
           <p className="text-xs text-slate-500 font-semibold mt-0.5 tracking-wide">
-            {hindiTitle}
+            {secondaryTitle}
           </p>
         )}
 
         {/* Description: Clean text wrapping without awkward truncation */}
         <p className="text-xs text-slate-600 mt-2.5 leading-relaxed min-h-[38px]">
-          {service.description || 'Public government service desk for digital token issuance.'}
+          {description}
         </p>
       </div>
 
@@ -84,22 +74,26 @@ export function ServiceCard({
             waitingCount === 0 ? (
               <div className="text-xs font-semibold text-[#08634B] flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#0E8F6E]" />
-                <span>No citizens waiting</span>
+                <span>{t('services.noWaiting')}</span>
               </div>
             ) : (
               <div className="text-xs text-slate-800">
-                <span className="font-bold text-slate-950">{waitingCount} waiting</span>
+                <span className="font-bold text-slate-950">
+                  {t('services.waitingCount', { count: String(waitingCount) })}
+                </span>
                 <span className="text-slate-400 mx-1">•</span>
                 <span className="text-slate-700 font-semibold">
                   {estimatedWaitSeconds !== undefined && estimatedWaitSeconds !== null
-                    ? `~${formatWaitTime(estimatedWaitSeconds)} wait`
-                    : `~${waitingCount * (service.avgDurationMinutes || 15)}m wait`}
+                    ? `~${formatWaitTime(estimatedWaitSeconds)} ${language === 'hi' ? 'प्रतीक्षा' : 'wait'}`
+                    : `~${waitingCount * (service.avgDurationMinutes || 15)}${language === 'hi' ? 'मि. प्रतीक्षा' : 'm wait'}`}
                 </span>
               </div>
             )
           ) : (
             <div className="text-xs text-slate-600 font-medium">
-              Est. {service.avgDurationMinutes} mins / citizen
+              {language === 'hi'
+                ? `अनुमानित ~${service.avgDurationMinutes} मि. / नागरिक`
+                : `Est. ${service.avgDurationMinutes} mins / citizen`}
             </div>
           )}
         </div>
@@ -109,11 +103,11 @@ export function ServiceCard({
           size="sm"
           disabled={!isQueueOpen}
           isLoading={isIssuing}
-          loadingText="Issuing..."
+          loadingText={t('services.generatingBtn')}
           onClick={() => onIssueTicket(service.id)}
           className="shrink-0 bg-[#0E8F6E] hover:bg-[#0c7a5e] text-white font-bold rounded-xl px-4 py-2 text-xs transition cursor-pointer"
         >
-          <span>Get Token</span>
+          <span>{t('services.getTokenBtn').replace(' →', '')}</span>
           <svg
             className="w-3.5 h-3.5"
             fill="none"

@@ -3,18 +3,20 @@ import { Link, useLocation } from 'react-router-dom';
 import { SignedIn, SignedOut, UserButton } from '@clerk/clerk-react';
 import { getActiveTicketId } from '../../lib/ticketStorage.js';
 import { NotificationCenter } from './NotificationCenter.js';
+import { useLanguage } from '../../i18n/index.js';
 
 /**
  * GATIMAAN Citizen Header.
  *
  * Information architecture (Citizen-First):
- *   [Brand Mark + Wordmark] · Home · Services · Dashboard · [My Active Token] · [User Control]
+ *   [Brand Mark + Wordmark] · Home · Services · [My Active Token] · [User Control / Notifications]
  *
  * Note: Administrative entry points are strictly isolated to the protected /admin
  * URL and never displayed in citizen navigation.
  */
 export function CitizenHeader() {
   const location = useLocation();
+  const { t } = useLanguage();
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -31,8 +33,8 @@ export function CitizenHeader() {
   const linkActive = `${linkBase} text-slate-950 font-bold bg-slate-100 shadow-2xs`;
 
   const desktopLinks = [
-    { to: '/', label: 'Home' },
-    { to: '/services', label: 'Services' },
+    { to: '/', label: t('common.home') },
+    { to: '/services', label: t('common.services') },
   ];
 
   return (
@@ -98,7 +100,7 @@ export function CitizenHeader() {
                 GATIMAAN
               </span>
               <span className="text-[9.5px] sm:text-[10px] text-slate-500 font-semibold tracking-wider uppercase mt-1 leading-none hidden sm:block">
-                MP Online Smart Citizen Queue
+                {t('common.brandSubtitle')}
               </span>
             </div>
           </Link>
@@ -124,7 +126,7 @@ export function CitizenHeader() {
                 className="ml-1 px-3 py-1.5 bg-emerald-50 text-emerald-900 rounded-lg border border-emerald-300/80 hover:bg-emerald-100 transition inline-flex items-center gap-2 text-xs font-bold shadow-2xs"
               >
                 <LiveDot />
-                <span>My Active Token</span>
+                <span>{t('common.myActiveToken')}</span>
               </Link>
             ) : (
               <Link
@@ -132,7 +134,7 @@ export function CitizenHeader() {
                 aria-current={location.pathname.startsWith('/ticket') ? 'page' : undefined}
                 className={location.pathname.startsWith('/ticket') ? linkActive : linkIdle}
               >
-                My Active Token
+                {t('common.myActiveToken')}
               </Link>
             )}
           </nav>
@@ -149,7 +151,7 @@ export function CitizenHeader() {
               to="/sign-in"
               className="px-3.5 py-1.5 bg-[#0B1730] hover:bg-[#162544] text-white rounded-lg text-xs font-semibold transition shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#0B1730] focus-visible:ring-offset-2"
             >
-              Sign In
+              {t('common.signIn')}
             </Link>
           </SignedOut>
         </div>
@@ -190,7 +192,7 @@ export function CitizenHeader() {
           >
             <span className="inline-flex items-center gap-2">
               {activeTicketId && <LiveDot onDark />}
-              My Active Token
+              {t('common.myActiveToken')}
             </span>
           </Link>
         </nav>

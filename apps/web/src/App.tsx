@@ -11,6 +11,8 @@ import { SignInPage } from './pages/SignInPage.js';
 import { SignUpPage } from './pages/SignUpPage.js';
 import { AdminShellPage } from './pages/AdminShellPage.js';
 import { getActiveTicketId } from './lib/ticketStorage.js';
+import { LanguageSwitcher } from './components/citizen/LanguageSwitcher.js';
+import { useLanguage } from './i18n/index.js';
 
 /**
  * Consolidated redirect for legacy / convenience routes (/dashboard, /track, /ticket).
@@ -42,6 +44,7 @@ function CitizenLayout({
   highContrast: boolean;
   setHighContrast: (contrast: boolean) => void;
 }) {
+  const { t } = useLanguage();
   const fontScaleClass =
     fontScale === 'sm' ? 'text-scale-sm' : fontScale === 'lg' ? 'text-scale-lg' : 'text-scale-md';
 
@@ -56,7 +59,7 @@ function CitizenLayout({
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-slate-950 focus:text-white focus:rounded-lg focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-400 font-bold text-xs"
       >
-        Skip to main content / मुख्य सामग्री पर जाएं
+        {t('common.skipToMain')}
       </a>
 
       {/* 2. Top Government of Madhya Pradesh Identity Strip */}
@@ -66,17 +69,17 @@ function CitizenLayout({
             {/* State Emblem Slot */}
             <div
               className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-slate-300 shrink-0"
-              title="State Emblem of Madhya Pradesh / मध्य प्रदेश शासन मुहर"
-              aria-label="State Emblem of Madhya Pradesh Slot"
+              title={t('common.emblemAria')}
+              aria-label={t('common.emblemAria')}
             >
               <span className="font-serif">🏛️</span>
             </div>
             <div className="flex flex-col">
               <span className="font-bold text-slate-100 text-[11px] sm:text-xs">
-                Government of Madhya Pradesh · मध्य प्रदेश शासन
+                {t('common.stateGov')}
               </span>
               <span className="text-[10px] text-slate-400">
-                Public Service Management Department · लोक सेवा प्रबंधन विभाग
+                {t('common.deptName')}
               </span>
             </div>
           </div>
@@ -87,7 +90,7 @@ function CitizenLayout({
             <div
               className="flex items-center bg-slate-800 border border-slate-700 rounded-md p-0.5"
               role="group"
-              aria-label="Text Size Controls"
+              aria-label={t('common.textSizeAria')}
             >
               <button
                 type="button"
@@ -95,8 +98,8 @@ function CitizenLayout({
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
                   fontScale === 'sm' ? 'bg-slate-700 text-white' : 'hover:text-white text-slate-300'
                 }`}
-                aria-label="Decrease text size (A-)"
-                title="Decrease font size"
+                aria-label={t('common.decreaseFontAria')}
+                title={t('common.decreaseFontAria')}
               >
                 A-
               </button>
@@ -106,8 +109,8 @@ function CitizenLayout({
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
                   fontScale === 'md' ? 'bg-slate-700 text-white' : 'hover:text-white text-slate-300'
                 }`}
-                aria-label="Standard text size (A)"
-                title="Standard font size"
+                aria-label={t('common.standardFontAria')}
+                title={t('common.standardFontAria')}
               >
                 A
               </button>
@@ -117,8 +120,8 @@ function CitizenLayout({
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
                   fontScale === 'lg' ? 'bg-slate-700 text-white' : 'hover:text-white text-slate-300'
                 }`}
-                aria-label="Increase text size (A+)"
-                title="Increase font size"
+                aria-label={t('common.increaseFontAria')}
+                title={t('common.increaseFontAria')}
               >
                 A+
               </button>
@@ -134,11 +137,11 @@ function CitizenLayout({
               aria-label="Toggle high contrast display mode"
               title="Toggle high contrast mode"
             >
-              {highContrast ? 'Standard Contrast' : 'High Contrast'}
+              {highContrast ? t('common.standardContrast') : t('common.highContrast')}
             </button>
 
             <span className="text-slate-600 hidden md:inline">|</span>
-            <span className="font-semibold text-slate-300">English / हिंदी</span>
+            <LanguageSwitcher variant="strip" />
           </div>
         </div>
       </div>

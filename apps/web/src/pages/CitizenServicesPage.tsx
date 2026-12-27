@@ -8,6 +8,7 @@ import { useServicesSubscription } from '../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { AlertBanner } from '../components/ui/FeedbackStates.js';
 import { Button } from '../components/ui/Button.js';
+import { useLanguage } from '../i18n/index.js';
 import {
   getActiveTicketId,
   setActiveTicketId,
@@ -21,6 +22,7 @@ export function CitizenServicesPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isSignedIn, getToken } = useAuth();
+  const { t, getServiceName, getServiceDescription } = useLanguage();
 
   const [services, setServices] = useState<ServiceDTO[]>([]);
   const [isLoadingServices, setIsLoadingServices] = useState(true);
@@ -218,10 +220,10 @@ export function CitizenServicesPage() {
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-xs text-slate-700 font-medium">
         <Link to="/" className="hover:text-slate-900 transition">
-          Home
+          {t('common.home')}
         </Link>
         <span>/</span>
-        <span className="font-bold text-slate-900">Services Catalogue</span>
+        <span className="font-bold text-slate-900">{t('services.title')}</span>
       </div>
 
       {/* Active Ticket Banner (if user already has a live pass) */}
@@ -237,17 +239,15 @@ export function CitizenServicesPage() {
         <div className="max-w-4xl space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            MP Online Citizen Facilitation
+            {t('services.bannerBadge')}
           </div>
 
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white">
-            Department Citizen Services & Digital Token Issuance
+            {t('services.title')}
           </h1>
 
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-            Select your required public department service below to generate an instant digital queue
-            token. Your token will be registered in the live center dispatch system with an estimated
-            wait time and counter assignment.
+            {t('services.subtitle')}
           </p>
         </div>
 
@@ -258,9 +258,9 @@ export function CitizenServicesPage() {
               1
             </span>
             <div>
-              <strong className="text-slate-100 block text-xs font-bold">Choose Service</strong>
+              <strong className="text-slate-100 block text-xs font-bold">{t('home.step1Title')}</strong>
               <span className="text-slate-400 text-[11px] mt-0.5 block">
-                Select your department service below
+                {t('home.step1Desc')}
               </span>
             </div>
           </div>
@@ -270,9 +270,9 @@ export function CitizenServicesPage() {
               2
             </span>
             <div>
-              <strong className="text-slate-100 block text-xs font-bold">Sign In & Confirm</strong>
+              <strong className="text-slate-100 block text-xs font-bold">{t('home.step2Title')}</strong>
               <span className="text-slate-400 text-[11px] mt-0.5 block">
-                Verify details & issue your digital token
+                {t('home.step2Desc')}
               </span>
             </div>
           </div>
@@ -282,9 +282,9 @@ export function CitizenServicesPage() {
               3
             </span>
             <div>
-              <strong className="text-slate-100 block text-xs font-bold">Track & Get Called</strong>
+              <strong className="text-slate-100 block text-xs font-bold">{t('home.step3Title')}</strong>
               <span className="text-slate-400 text-[11px] mt-0.5 block">
-                Live queue position & desk summon alert
+                {t('home.step3Desc')}
               </span>
             </div>
           </div>
@@ -295,7 +295,7 @@ export function CitizenServicesPage() {
       {issueError && !selectedServiceForConfirmation && (
         <AlertBanner
           type="error"
-          title="Token Issuance Failed"
+          title={t('common.error')}
           message={issueError}
           onClose={() => setIssueError(null)}
         />
@@ -319,10 +319,10 @@ export function CitizenServicesPage() {
           {/* Header */}
           <div className="p-5 sm:p-6 border-b border-slate-200">
             <h2 className="text-lg sm:text-xl font-bold text-[#0B1220] tracking-tight">
-              Citizen Guidelines & Instructions
+              {t('services.guidelinesTitle')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-normal mt-0.5">
-              Important requirements for citizen facilitation at MP Online facilitation centers
+              {t('services.guidelinesSubtitle')}
             </p>
           </div>
 
@@ -338,10 +338,10 @@ export function CitizenServicesPage() {
               </div>
               <div className="max-w-4xl space-y-0.5">
                 <h3 className="text-xs sm:text-sm font-bold text-[#0B1220]">
-                  Keep Original Documents Ready:
+                  {t('services.docReadyTitle')}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                  Please have your original Aadhaar card, supporting identity documents, and application reference numbers available before your token is summoned.
+                  {t('services.docReadyDesc')}
                 </p>
               </div>
             </div>
@@ -356,10 +356,10 @@ export function CitizenServicesPage() {
               </div>
               <div className="max-w-4xl space-y-0.5">
                 <h3 className="text-xs sm:text-sm font-bold text-[#0B1220]">
-                  Desk Summoning & Callouts:
+                  {t('services.summonTitle')}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                  When your token is called, your pass will display the assigned counter number. Please proceed promptly to the designated desk.
+                  {t('services.summonDesc')}
                 </p>
               </div>
             </div>
@@ -374,10 +374,10 @@ export function CitizenServicesPage() {
               </div>
               <div className="max-w-4xl space-y-0.5">
                 <h3 className="text-xs sm:text-sm font-bold text-[#0B1220]">
-                  Need Assistance?
+                  {t('services.assistTitle')}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                  Visit the center reception desk or contact the toll-free citizen helpline at <strong className="font-semibold text-slate-900">1800-233-0194</strong>.
+                  {t('services.assistDesc')}
                 </p>
               </div>
             </div>
@@ -402,10 +402,10 @@ export function CitizenServicesPage() {
                 </div>
                 <div>
                   <h3 id="modal-title" className="text-lg font-black text-[#0B1730] tracking-tight">
-                    Confirm Queue Token
+                    {t('services.modalConfirmTitle')}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Review service details before issuing your queue pass
+                    {t('services.modalConfirmSubtitle')}
                   </p>
                 </div>
               </div>
@@ -415,7 +415,7 @@ export function CitizenServicesPage() {
                 onClick={handleCloseConfirmation}
                 disabled={isIssuing}
                 className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg text-sm transition cursor-pointer disabled:opacity-50"
-                aria-label="Close modal"
+                aria-label={t('common.close')}
               >
                 ✕
               </button>
@@ -425,23 +425,23 @@ export function CitizenServicesPage() {
             <div className="bg-[#F8FAFC] border border-[#B8AEA4]/80 rounded-xl p-4.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-base font-black text-[#0B1730]">
-                  {selectedServiceForConfirmation.name}
+                  {getServiceName(selectedServiceForConfirmation)}
                 </span>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-[#0B1220] text-white border border-[#0B1220]">
                   {selectedServiceForConfirmation.code}
                 </span>
               </div>
 
-              {selectedServiceForConfirmation.description && (
+              {getServiceDescription(selectedServiceForConfirmation) && (
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  {selectedServiceForConfirmation.description}
+                  {getServiceDescription(selectedServiceForConfirmation)}
                 </p>
               )}
 
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-xs">
                 <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-                    Est. Duration
+                    {t('services.modalWaitLabel')}
                   </span>
                   <span className="font-bold text-slate-900 text-xs mt-0.5 block">
                     ~{selectedServiceForConfirmation.avgDurationMinutes} mins
@@ -453,7 +453,7 @@ export function CitizenServicesPage() {
                   </span>
                   <span className="font-bold text-emerald-700 text-xs mt-0.5 inline-flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Open & Active
+                    {t('common.queueOpen')}
                   </span>
                 </div>
               </div>
@@ -461,13 +461,13 @@ export function CitizenServicesPage() {
 
             {/* Explainer Note */}
             <p className="text-xs text-slate-600 bg-amber-50/80 border border-amber-200/80 p-3 rounded-xl leading-relaxed">
-              <strong>Please Note:</strong> Confirming will register your position in the live dispatch queue. You will receive real-time updates on your phone as counters advance.
+              {t('services.modalNote')}
             </p>
 
             {/* Error inside modal if issuance failed */}
             {issueError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
-                <strong>Error:</strong> {issueError}
+                <strong>{t('common.error')}:</strong> {issueError}
               </div>
             )}
 
@@ -480,7 +480,7 @@ export function CitizenServicesPage() {
                 disabled={isIssuing}
                 className="cursor-pointer text-xs px-4 py-2 border-slate-300 text-slate-700 hover:bg-slate-100"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="button"
@@ -510,12 +510,11 @@ export function CitizenServicesPage() {
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                       />
                     </svg>
-                    <span>Issuing Token...</span>
+                    <span>{t('services.generatingBtn')}</span>
                   </>
                 ) : (
                   <>
-                    <span>Confirm & Issue Token</span>
-                    <span>→</span>
+                    <span>{t('services.modalConfirmBtn')}</span>
                   </>
                 )}
               </Button>

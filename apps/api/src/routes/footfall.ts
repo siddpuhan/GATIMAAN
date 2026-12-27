@@ -61,22 +61,6 @@ footfallRouter.get(
   }
 );
 
-/**
- * GET /api/footfall/devices
- * Lists registered IoT devices and their current operational status.
- */
-footfallRouter.get(
-  '/api/footfall/devices',
-  ...adminGuard,
-  async (_req: Request, res: Response, next: NextFunction) => {
-    try {
-      const devices = await footfallService.listDevices();
-      res.status(200).json(devices);
-    } catch (err) {
-      next(err);
-    }
-  }
-);
 
 /**
  * POST /api/footfall/snapshots/generate
