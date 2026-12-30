@@ -98,6 +98,9 @@ export const CreateServiceSchema = z.object({
   code: z.string().min(2, 'Code must be at least 2 characters').max(10).trim().toUpperCase(),
   name: z.string().min(1, 'Name is required').max(100).trim(),
   description: z.string().max(500).trim().optional().nullable(),
+  requiredDocuments: z.string().max(2000).trim().optional().nullable(),
+  visitLocation: z.string().max(500).trim().optional().nullable(),
+  serviceHours: z.string().max(500).trim().optional().nullable(),
   prefix: z.string().min(1, 'Prefix is required').max(5).trim().toUpperCase(),
   avgDurationMinutes: z.number().int().positive('Average duration must be positive').default(15),
   priority: z.number().int().min(1, 'Priority must be at least 1').default(1),
@@ -110,6 +113,9 @@ export const UpdateServiceSchema = z.object({
   code: z.string().min(2).max(10).trim().toUpperCase().optional(),
   name: z.string().min(1).max(100).trim().optional(),
   description: z.string().max(500).trim().optional().nullable(),
+  requiredDocuments: z.string().max(2000).trim().optional().nullable(),
+  visitLocation: z.string().max(500).trim().optional().nullable(),
+  serviceHours: z.string().max(500).trim().optional().nullable(),
   prefix: z.string().min(1).max(5).trim().toUpperCase().optional(),
   avgDurationMinutes: z.number().int().positive().optional(),
   priority: z.number().int().min(1).optional(),
@@ -129,6 +135,9 @@ export interface ServiceDTO {
   code: string;
   name: string;
   description: string | null;
+  requiredDocuments?: string | null;
+  visitLocation?: string | null;
+  serviceHours?: string | null;
   prefix: string;
   avgDurationMinutes: number;
   priority: number;

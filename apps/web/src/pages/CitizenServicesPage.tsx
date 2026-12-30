@@ -471,6 +471,20 @@ export function CitizenServicesPage() {
               </div>
             </div>
 
+            <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-sm" aria-labelledby="visit-preparation-title">
+              <h4 id="visit-preparation-title" className="font-bold text-slate-900">{language === 'hi' ? 'आने से पहले तैयारी' : 'Before your visit'}</h4>
+              <div>
+                <p className="font-semibold">{language === 'hi' ? 'ज़रूरी दस्तावेज़' : 'Required documents'}</p>
+                {selectedServiceForConfirmation.requiredDocuments?.trim() ? (
+                  <ul className="list-disc pl-5 text-slate-600">
+                    {selectedServiceForConfirmation.requiredDocuments.split('\n').map((item) => item.trim()).filter(Boolean).map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}
+                  </ul>
+                ) : <p className="text-slate-600">{language === 'hi' ? 'जानकारी उपलब्ध नहीं है। केंद्र से पुष्टि करें।' : 'Not provided yet. Please check with the service center.'}</p>}
+              </div>
+              <p><strong>{language === 'hi' ? 'स्थान: ' : 'Location: '}</strong>{selectedServiceForConfirmation.visitLocation || (language === 'hi' ? 'उपलब्ध नहीं' : 'Not provided yet')}</p>
+              <p><strong>{language === 'hi' ? 'समय: ' : 'Hours: '}</strong>{selectedServiceForConfirmation.serviceHours || (language === 'hi' ? 'उपलब्ध नहीं' : 'Not provided yet')}</p>
+            </section>
+
             {/* Notification Contact Details */}
             <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
               <div>

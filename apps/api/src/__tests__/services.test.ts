@@ -170,6 +170,16 @@ describe('Services API Integration Tests', () => {
     assert.equal(res.body.avgDurationMinutes, 30);
   });
 
+  it('stores preparation details set by admin and exposes them to citizens', async () => {
+    const adminApp = createAdminApp();
+    const details = { requiredDocuments: 'Identity proof\nApplication form', visitLocation: 'Main office', serviceHours: '09:00–17:00' };
+    await request(adminApp).patch(`/api/services/${createdServiceId}`).send(details).expect(200);
+    const response = await request(createApp()).get(`/api/services/${createdServiceId}`).expect(200);
+    assert.equal(response.body.requiredDocuments, details.requiredDocuments);
+    assert.equal(response.body.visitLocation, details.visitLocation);
+    assert.equal(response.body.serviceHours, details.serviceHours);
+  });
+
   it('should allow ADMIN to update service active status', async () => {
     const adminApp = createAdminApp();
     const res = await request(adminApp)

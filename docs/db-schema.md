@@ -303,6 +303,8 @@ Durable PostgreSQL job queue for automatic SMS and email notifications (`TICKET_
 
 _Indexes & Constraints_: `UNIQUE (idempotency_key)`, `(status, next_attempt_at)`, `ticket_id`, `user_id`, `channel`.
 
+The `services` table also has nullable `required_documents`, `visit_location`, and `service_hours` text columns for administrator-maintained visit preparation information.
+
 Ticket issuance, calling, and completion create their notification jobs in the same database transaction as the ticket change. `SENT` means the external provider accepted the request; it does not prove delivery to the recipient. If an external provider accepts a message but the response is lost, a retry may duplicate delivery unless that provider supports idempotency for the request.
 
 > Note: `tickets` also stores optional `contact_phone` and `contact_email` columns for per-ticket notification delivery.

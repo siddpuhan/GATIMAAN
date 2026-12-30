@@ -102,6 +102,9 @@ model Service {
   code               String    @unique
   name               String
   description        String?
+  requiredDocuments  String?   @map("required_documents")
+  visitLocation      String?   @map("visit_location")
+  serviceHours       String?   @map("service_hours")
   prefix             String
   avgDurationMinutes Int       @default(15) @map("avg_duration_minutes")
   priority           Int       @default(1)

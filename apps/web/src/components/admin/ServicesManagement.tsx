@@ -90,6 +90,9 @@ export function ServicesManagement() {
       code: service.code,
       name: service.name,
       description: service.description || '',
+      requiredDocuments: service.requiredDocuments || '',
+      visitLocation: service.visitLocation || '',
+      serviceHours: service.serviceHours || '',
       prefix: service.prefix,
       avgDurationMinutes: service.avgDurationMinutes,
       priority: service.priority,
@@ -431,6 +434,25 @@ export function ServicesManagement() {
                   placeholder="Public citizen service desk description..."
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 resize-none"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="required-documents" className="text-xs font-semibold text-slate-700 block mb-1">Required documents (one per line)</label>
+                <textarea id="required-documents" rows={3} maxLength={2000} value={formData.requiredDocuments || ''}
+                  onChange={(e) => setFormData({ ...formData, requiredDocuments: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label htmlFor="visit-location" className="text-xs font-semibold text-slate-700 block mb-1">Visit location</label>
+                <input id="visit-location" maxLength={500} value={formData.visitLocation || ''}
+                  onChange={(e) => setFormData({ ...formData, visitLocation: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label htmlFor="service-hours" className="text-xs font-semibold text-slate-700 block mb-1">Service hours</label>
+                <input id="service-hours" maxLength={500} value={formData.serviceHours || ''}
+                  onChange={(e) => setFormData({ ...formData, serviceHours: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs" />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

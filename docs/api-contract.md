@@ -183,6 +183,8 @@ All counter management endpoints require `ADMIN` role.
 
 ## 4. Queue & Ticket Engine Endpoints (Phase 6)
 
+Service create/update requests accept optional `requiredDocuments` (newline-separated text), `visitLocation`, and `serviceHours`. Service responses include these fields; administrators maintain the information shown to citizens before ticket issuance.
+
 ### `POST /api/tickets/issue`
 - **Auth**: Authenticated (`requireAuth`)
 - **Description**: Issues a sequential, race-free token for the specified active service.
