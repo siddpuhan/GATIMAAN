@@ -3,6 +3,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { ServiceDTO, TicketDTO, ServiceUpdatedPayload } from '@gatimaan/shared';
 import { ServiceGrid } from '../components/customer/ServiceGrid.js';
+import { AvailableAppointments, MyAppointments } from '../components/customer/Appointments.js';
 import { ActiveTicketBanner } from '../components/customer/ActiveTicketBanner.js';
 import { useServicesSubscription } from '../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../hooks/useSocketConnection.js';
@@ -245,6 +246,7 @@ export function CitizenServicesPage() {
           onDismiss={() => setActiveTicket(null)}
         />
       )}
+      <MyAppointments />
 
       {/* Government Explainer & 3-Step Journey (Wide Banner) */}
       <section className="bg-slate-900 text-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 md:p-10 shadow-sm border border-slate-800 space-y-6">
@@ -485,7 +487,9 @@ export function CitizenServicesPage() {
               <p><strong>{language === 'hi' ? 'समय: ' : 'Hours: '}</strong>{selectedServiceForConfirmation.serviceHours || (language === 'hi' ? 'उपलब्ध नहीं' : 'Not provided yet')}</p>
             </section>
 
-            {/* Notification Contact Details */}
+            <AvailableAppointments serviceId={selectedServiceForConfirmation.id} onBooked={handleCloseConfirmation} />
+
+      {/* Notification Contact Details */}
             <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
               <div>
                 <h4 className="text-xs font-bold text-[#0B1730] uppercase tracking-wider">

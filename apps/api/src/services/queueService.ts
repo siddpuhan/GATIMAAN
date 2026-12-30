@@ -53,7 +53,8 @@ export class QueueService {
    */
   async issueTicket(
     input: IssueTicketInput,
-    userId?: string | null
+    userId?: string | null,
+    appointmentId?: string
   ): Promise<TicketDTO> {
     // 1. Compute initial dynamic estimated wait time for the newly issued ticket
     const initialEta = await etaService.calculateServiceEta(input.serviceId);
@@ -61,6 +62,20 @@ export class QueueService {
 
     const ticket = await prisma.$transaction(
       async (tx) => {
+        if (appointmentId) {
+          const rows = await tx.$queryRaw<Array<{ user_id: string; status: string; service_id: string; starts_at: Date; ends_at: Date }>>`
+            SELECT a.user_id, a.status, s.service_id, s.starts_at, s.ends_at
+            FROM appointments a JOIN appointment_slots s ON s.id = a.slot_id
+            WHERE a.id = ${appointmentId} FOR UPDATE OF a`;
+          const booking = rows[0];
+          if (!booking || !userId || booking.user_id !== userId) throw new NotFoundError('Appointment not found');
+          if (booking.status !== 'BOOKED') throw new ConflictError('Appointment is not available for check-in');
+          if (booking.service_id !== input.serviceId) throw new ConflictError('Appointment service does not match');
+          const now = Date.now();
+          if (now < booking.starts_at.getTime() - 15 * 60_000 || now > booking.ends_at.getTime() + 15 * 60_000) {
+            throw new ConflictError('Check-in is available from 15 minutes before until 15 minutes after the slot');
+          }
+        }
         // Compute calendar day boundary in UTC
         const startOfDay = new Date();
         startOfDay.setUTCHours(0, 0, 0, 0);
@@ -139,6 +154,9 @@ export class QueueService {
         });
 
         await createTicketNotificationJobs(tx, created.id, NotificationEventType.TICKET_ISSUED);
+        if (appointmentId) {
+          await tx.appointment.update({ where: { id: appointmentId }, data: { status: 'CHECKED_IN', ticketId: created.id } });
+        }
         return {
           id: created.id,
           ticketNumber: created.ticketNumber,

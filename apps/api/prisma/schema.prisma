@@ -63,6 +63,13 @@ enum NotificationEventType {
   TICKET_ISSUED
   TICKET_CALLED
   TICKET_COMPLETED
+  APPOINTMENT_BOOKED
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  CANCELLED
 }
 
 enum NotificationJobStatus {
@@ -90,6 +97,7 @@ model User {
   tickets          Ticket[]
   notifications    Notification[]
   notificationJobs NotificationJob[]
+  appointments     Appointment[]
 
   @@map("users")
   @@index([email])
@@ -114,6 +122,7 @@ model Service {
 
   tickets             Ticket[]
   predictionSnapshots PredictionSnapshot[]
+  appointmentSlots    AppointmentSlot[]
 
   @@map("services")
   @@index([code])
@@ -180,6 +189,7 @@ model Ticket {
   user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   notifications    Notification[]
   notificationJobs NotificationJob[]
+  appointment      Appointment?
 
   @@map("tickets")
   @@index([serviceId, status, createdAt])
@@ -310,4 +320,36 @@ model NotificationJob {
   @@index([ticketId])
   @@index([userId])
   @@index([channel])
+}
+
+model AppointmentSlot {
+  id           String        @id @default(uuid())
+  serviceId    String        @map("service_id")
+  startsAt     DateTime      @map("starts_at")
+  endsAt       DateTime      @map("ends_at")
+  capacity     Int
+  createdAt    DateTime      @default(now()) @map("created_at")
+  service      Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  appointments Appointment[]
+
+  @@unique([serviceId, startsAt])
+  @@index([serviceId, startsAt])
+  @@map("appointment_slots")
+}
+
+model Appointment {
+  id        String            @id @default(uuid())
+  slotId    String            @map("slot_id")
+  userId    String            @map("user_id")
+  ticketId  String?           @unique @map("ticket_id")
+  status    AppointmentStatus @default(BOOKED)
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+  slot      AppointmentSlot   @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  ticket    Ticket?           @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([slotId, status])
+  @@index([userId, status])
+  @@map("appointments")
 }

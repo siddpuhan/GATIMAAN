@@ -67,6 +67,7 @@ export enum NotificationEventType {
   TICKET_ISSUED = 'TICKET_ISSUED',
   TICKET_CALLED = 'TICKET_CALLED',
   TICKET_COMPLETED = 'TICKET_COMPLETED',
+  APPOINTMENT_BOOKED = 'APPOINTMENT_BOOKED',
 }
 
 // Durable Notification Delivery Job Status (Phase 2 Automation)
@@ -93,6 +94,17 @@ export interface AuthUser {
 // Zod Schemas & DTO Types for Services & Counters (Phase 4)
 // ---------------------------------------------------------------------------
 import { z } from 'zod';
+
+export const CreateAppointmentSlotSchema = z.object({
+  serviceId: z.string().uuid(),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  capacity: z.number().int().min(1).max(1000),
+}).strict().refine((v) => new Date(v.endsAt) > new Date(v.startsAt), { message: 'End time must be after start time' });
+export type CreateAppointmentSlotInput = z.infer<typeof CreateAppointmentSlotSchema>;
+export const BookAppointmentSchema = z.object({ slotId: z.string().uuid() }).strict();
+export interface AppointmentSlotDTO { id: string; serviceId: string; startsAt: string; endsAt: string; capacity: number; available: number; }
+export interface AppointmentDTO { id: string; slotId: string; status: 'BOOKED' | 'CHECKED_IN' | 'CANCELLED'; ticketId: string | null; startsAt: string; endsAt: string; serviceName: string; }
 
 export const CreateServiceSchema = z.object({
   code: z.string().min(2, 'Code must be at least 2 characters').max(10).trim().toUpperCase(),

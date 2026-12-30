@@ -185,6 +185,17 @@ All counter management endpoints require `ADMIN` role.
 
 Service create/update requests accept optional `requiredDocuments` (newline-separated text), `visitLocation`, and `serviceHours`. Service responses include these fields; administrators maintain the information shown to citizens before ticket issuance.
 
+### Appointments
+
+- `GET /api/appointment-slots?serviceId=<uuid>` lists future slots and remaining capacity.
+- `POST /api/appointment-slots` requires ADMIN; accepts `serviceId`, UTC `startsAt` and `endsAt`, and positive `capacity`.
+- `POST /api/appointments` requires a signed-in citizen and `{ "slotId": "uuid" }`. It reserves capacity and queues a confirmation email.
+- `GET /api/appointments` lists the signed-in user's bookings.
+- `POST /api/appointments/:id/cancel` cancels an owned booking before check-in.
+- `POST /api/appointments/:id/check-in` creates a normal queue ticket for the owner, from 15 minutes before the slot until 15 minutes after its end. Checked-in appointments and walk-ins use the same priority/FIFO queue.
+
+Slots use explicit timestamps. No automatic cancellation or rescheduling is currently implemented; an administrator controls availability by creating slots.
+
 ### `POST /api/tickets/issue`
 - **Auth**: Authenticated (`requireAuth`)
 - **Description**: Issues a sequential, race-free token for the specified active service.

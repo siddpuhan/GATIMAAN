@@ -10,6 +10,7 @@ import { ticketsRouter } from './routes/tickets.js';
 import { footfallRouter } from './routes/footfall.js';
 import { predictionRouter } from './routes/prediction.js';
 import { notificationsRouter } from './routes/notifications.js';
+import { appointmentsRouter } from './routes/appointments.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp(): Express {
@@ -74,6 +75,7 @@ export function createApp(): Express {
   app.use('/', footfallRouter);
   app.use('/', predictionRouter);
   app.use('/', notificationsRouter);
+  app.use('/', appointmentsRouter);
 
   // Error handling
   app.use(notFoundHandler);
