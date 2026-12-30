@@ -4,11 +4,13 @@ import {
   IssueTicketInput,
   TicketStatus,
   UserRole,
+  NotificationEventType,
   REALTIME_EVENTS,
 } from '@gatimaan/shared';
 import { prisma } from '../db/client.js';
 import { eventBus } from '../events/eventBus.js';
 import { etaService } from './etaService.js';
+import { createTicketNotificationJobs } from './notifications/transactionalJobs.js';
 import {
   NotFoundError,
   ConflictError,
@@ -100,6 +102,8 @@ export class QueueService {
 
         const paddedSeq = String(nextSeq).padStart(3, '0');
         const ticketNumber = `${service.prefix}${paddedSeq}`;
+        const normalizedPhone = input.contactPhone?.trim() || null;
+        const normalizedEmail = input.contactEmail?.trim().toLowerCase() || null;
 
         // 3. Create the new WAITING ticket with estimatedWaitSeconds populated
         const created = await tx.ticket.create({
@@ -109,6 +113,8 @@ export class QueueService {
             userId: userId || null,
             priority: input.priority ?? 1,
             status: 'WAITING',
+            contactPhone: normalizedPhone,
+            contactEmail: normalizedEmail,
             issuedAt: new Date(),
             estimatedWaitSeconds,
           },
@@ -132,6 +138,7 @@ export class QueueService {
           },
         });
 
+        await createTicketNotificationJobs(tx, created.id, NotificationEventType.TICKET_ISSUED);
         return {
           id: created.id,
           ticketNumber: created.ticketNumber,
@@ -155,6 +162,18 @@ export class QueueService {
       },
       { maxWait: 25000, timeout: 45000 }
     );
+
+    // Best-effort sync of user's phone if provided and currently unset
+    if (userId && input.contactPhone?.trim()) {
+      await prisma.user
+        .updateMany({
+          where: { id: userId, phone: null },
+          data: { phone: input.contactPhone.trim() },
+        })
+        .catch(() => {
+          // Ignore unique constraint if another profile already has this phone
+        });
+    }
 
     // Emit event strictly after transaction commit
     eventBus.emit(REALTIME_EVENTS.TICKET_UPDATED, {
@@ -516,6 +535,7 @@ export class QueueService {
           },
         });
 
+        await createTicketNotificationJobs(tx, updated.id, NotificationEventType.TICKET_CALLED);
         return {
           id: updated.id,
           ticketNumber: updated.ticketNumber,
@@ -731,6 +751,7 @@ export class QueueService {
           },
         });
 
+        await createTicketNotificationJobs(tx, completed.id, NotificationEventType.TICKET_COMPLETED);
         return {
           id: completed.id,
           ticketNumber: completed.ticketNumber,

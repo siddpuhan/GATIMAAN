@@ -3,12 +3,14 @@ export interface SmsMessage {
   message: string;
   ticketId?: string | null;
   userId?: string | null;
+  idempotencyKey?: string;
 }
 
 export interface SmsResult {
   success: boolean;
   messageId?: string;
   error?: string;
+  isTransientError?: boolean;
 }
 
 export interface SmsProvider {

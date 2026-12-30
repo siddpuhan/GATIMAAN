@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/clerk-react';
 import { ServiceDTO, TicketDTO, ServiceUpdatedPayload } from '@gatimaan/shared';
 import { ServiceGrid } from '../components/customer/ServiceGrid.js';
 import { ActiveTicketBanner } from '../components/customer/ActiveTicketBanner.js';
@@ -22,7 +22,8 @@ export function CitizenServicesPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isSignedIn, getToken } = useAuth();
-  const { t, getServiceName, getServiceDescription } = useLanguage();
+  const { user } = useUser();
+  const { t, language, getServiceName, getServiceDescription } = useLanguage();
 
   const [services, setServices] = useState<ServiceDTO[]>([]);
   const [isLoadingServices, setIsLoadingServices] = useState(true);
@@ -33,6 +34,8 @@ export function CitizenServicesPage() {
 
   // Modal and issuance state
   const [selectedServiceForConfirmation, setSelectedServiceForConfirmation] = useState<ServiceDTO | null>(null);
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
   const [isIssuing, setIsIssuing] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
 
@@ -151,8 +154,10 @@ export function CitizenServicesPage() {
       return;
     }
 
-    // Citizen is authenticated: open confirmation dialog
+    // Citizen is authenticated: prefill contact details and open confirmation dialog
     setIssueError(null);
+    setContactPhone(user?.primaryPhoneNumber?.phoneNumber || '');
+    setContactEmail(user?.primaryEmailAddress?.emailAddress || '');
     setSelectedServiceForConfirmation(service);
   };
 
@@ -190,6 +195,8 @@ export function CitizenServicesPage() {
         body: JSON.stringify({
           serviceId: selectedServiceForConfirmation.id,
           priority: 1,
+          ...(contactPhone.trim() ? { contactPhone: contactPhone.trim() } : {}),
+          ...(contactEmail.trim() ? { contactEmail: contactEmail.trim() } : {}),
         }),
       });
 
@@ -463,6 +470,50 @@ export function CitizenServicesPage() {
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     {t('common.queueOpen')}
                   </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Notification Contact Details */}
+            <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+              <div>
+                <h4 className="text-xs font-bold text-[#0B1730] uppercase tracking-wider">
+                  {language === 'hi' ? 'सूचना संपर्क विवरण (SMS / ईमेल)' : 'Notification Contact Details (SMS / Email)'}
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {language === 'hi'
+                    ? 'टोकन पुष्टि, बारी आने पर SMS और सेवा पूर्ण होने की सूचना के लिए।'
+                    : 'Used for booking confirmation, turn SMS alert, and completion notice.'}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="ticket-contact-phone" className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {language === 'hi' ? 'मोबाइल नंबर (SMS)' : 'Mobile Number (SMS)'}
+                  </label>
+                  <input
+                    id="ticket-contact-phone"
+                    type="tel"
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="+919876543210"
+                    disabled={isIssuing}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0B1730]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ticket-contact-email" className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {language === 'hi' ? 'ईमेल पता' : 'Email Address'}
+                  </label>
+                  <input
+                    id="ticket-contact-email"
+                    type="email"
+                    value={contactEmail}
+                    onChange={(e) => setContactEmail(e.target.value)}
+                    placeholder="citizen@example.com"
+                    disabled={isIssuing}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0B1730]"
+                  />
                 </div>
               </div>
             </div>

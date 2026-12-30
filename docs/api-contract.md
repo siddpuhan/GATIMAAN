@@ -568,4 +568,19 @@ Private subscriptions use a Clerk session token in the Socket.IO `auth.token` ha
 - **Description**: Marks all unread notifications for current authenticated user as read.
 - **Response**: `200 OK` — `{ "success": true, "count": number }`
 
+### `GET /api/admin/notifications/jobs`
+- **Auth**: `requireAuth`, `requireRole([UserRole.ADMIN, UserRole.OPERATOR])`
+- **Description**: Lists durable SMS/Email notification delivery jobs with masked recipient contact details for staff visibility into delivery status and failures.
+- **Query Params**:
+  - `status` (`PENDING` | `PROCESSING` | `SENT` | `FAILED`, optional)
+  - `channel` (`SMS` | `EMAIL`, optional)
+  - `limit` (integer, default `50`, max `100`)
+- **Response**: `200 OK` — `NotificationJobDTO[]`
+
+### `POST /api/admin/notifications/jobs/:id/retry`
+- **Auth**: `requireAuth`, `requireRole([UserRole.ADMIN, UserRole.OPERATOR])`
+- **Description**: Resets a `FAILED` notification delivery job to `PENDING` and immediately attempts delivery.
+- **Response**: `200 OK` — `NotificationJobDTO`
+- **Errors**: `404 Not Found` (Job not found), `409 Conflict` (Job is not failed or recipient is missing)
+
 

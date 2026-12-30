@@ -48,12 +48,26 @@ enum DemandLevel {
 
 enum NotificationChannel {
   SMS
+  EMAIL
   WHATSAPP
   WEB_PUSH
 }
 
 enum NotificationStatus {
   PENDING
+  SENT
+  FAILED
+}
+
+enum NotificationEventType {
+  TICKET_ISSUED
+  TICKET_CALLED
+  TICKET_COMPLETED
+}
+
+enum NotificationJobStatus {
+  PENDING
+  PROCESSING
   SENT
   FAILED
 }
@@ -72,9 +86,10 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  counterSessions CounterSession[]
-  tickets         Ticket[]
-  notifications   Notification[]
+  counterSessions  CounterSession[]
+  tickets          Ticket[]
+  notifications    Notification[]
+  notificationJobs NotificationJob[]
 
   @@map("users")
   @@index([email])
@@ -146,6 +161,8 @@ model Ticket {
   status               TicketStatus @default(WAITING)
   priority             Int          @default(1)
   qrCode               String?      @map("qr_code")
+  contactPhone         String?      @map("contact_phone")
+  contactEmail         String?      @map("contact_email")
   issuedAt             DateTime     @default(now()) @map("issued_at")
   calledAt             DateTime?    @map("called_at")
   servedAt             DateTime?    @map("served_at")
@@ -155,10 +172,11 @@ model Ticket {
   createdAt            DateTime     @default(now()) @map("created_at")
   updatedAt            DateTime     @updatedAt @map("updated_at")
 
-  service       Service        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  counter       Counter?       @relation(fields: [counterId], references: [id], onDelete: SetNull)
-  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
-  notifications Notification[]
+  service          Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  counter          Counter?          @relation(fields: [counterId], references: [id], onDelete: SetNull)
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  notifications    Notification[]
+  notificationJobs NotificationJob[]
 
   @@map("tickets")
   @@index([serviceId, status, createdAt])
@@ -258,4 +276,35 @@ model Notification {
   @@index([userId])
   @@index([status])
   @@index([read])
+}
+
+model NotificationJob {
+  id                String                @id @default(uuid())
+  ticketId          String?               @map("ticket_id")
+  userId            String?               @map("user_id")
+  eventType         NotificationEventType @map("event_type")
+  channel           NotificationChannel
+  recipient         String?
+  subject           String?
+  message           String
+  idempotencyKey    String                @unique @map("idempotency_key")
+  status            NotificationJobStatus @default(PENDING)
+  attempts          Int                   @default(0)
+  maxAttempts       Int                   @default(3) @map("max_attempts")
+  nextAttemptAt     DateTime              @default(now()) @map("next_attempt_at")
+  providerName      String?               @map("provider_name")
+  providerMessageId String?               @map("provider_message_id")
+  lastError         String?               @map("last_error")
+  sentAt            DateTime?             @map("sent_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("notification_jobs")
+  @@index([status, nextAttemptAt])
+  @@index([ticketId])
+  @@index([userId])
+  @@index([channel])
 }

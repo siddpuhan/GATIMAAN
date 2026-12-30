@@ -10,6 +10,7 @@ import {
   FootfallUpdatedPayload,
   PredictionUpdatedPayload,
   ServiceUpdatedPayload,
+  NotificationJobDTO,
 } from '@gatimaan/shared';
 import {
   useFootfallSubscription,
@@ -71,6 +72,8 @@ export function AdminOverviewPage() {
   const [counters, setCounters] = useState<CounterWithSessionDTO[]>([]);
   const [footfall, setFootfall] = useState<FootfallSummaryDTO | null>(null);
   const [predictions, setPredictions] = useState<PredictionSummaryDTO[]>([]);
+  const [failedJobs, setFailedJobs] = useState<NotificationJobDTO[]>([]);
+  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
 
   // Runtime states
   const [isLoading, setIsLoading] = useState(true);
@@ -85,11 +88,12 @@ export function AdminOverviewPage() {
         authHeaders['Authorization'] = `Bearer ${token}`;
       }
 
-      const [servicesRes, countersRes, footfallRes, predictionsRes] = await Promise.all([
+      const [servicesRes, countersRes, footfallRes, predictionsRes, failedJobsRes] = await Promise.all([
         fetch(`${API_BASE}/api/services`, { headers: authHeaders }),
         fetch(`${API_BASE}/api/counters`, { headers: authHeaders }),
         fetch(`${API_BASE}/api/footfall/current`, { headers: authHeaders }),
         fetch(`${API_BASE}/api/prediction/current`, { headers: authHeaders }),
+        fetch(`${API_BASE}/api/admin/notifications/jobs?status=FAILED&limit=10`, { headers: authHeaders }),
       ]);
 
       if (servicesRes.ok) {
@@ -111,12 +115,37 @@ export function AdminOverviewPage() {
         const predictionsData: PredictionSummaryDTO[] = await predictionsRes.json();
         setPredictions(predictionsData);
       }
+
+      if (failedJobsRes.ok) {
+        const jobsData: NotificationJobDTO[] = await failedJobsRes.json();
+        setFailedJobs(jobsData);
+      }
     } catch {
       // Keep silent fallback on polling failure to prevent jarring UI error alerts
     } finally {
       setIsLoading(false);
     }
   }, [getToken]);
+
+  const handleRetryNotificationJob = useCallback(
+    async (jobId: string) => {
+      try {
+        setRetryingJobId(jobId);
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`${API_BASE}/api/admin/notifications/jobs/${jobId}/retry`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          await fetchOverviewData();
+        }
+      } finally {
+        setRetryingJobId(null);
+      }
+    },
+    [getToken, fetchOverviewData]
+  );
 
   useEffect(() => {
     fetchOverviewData();
@@ -567,6 +596,61 @@ export function AdminOverviewPage() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Failed SMS / Email Notification Deliveries (Staff Visibility) */}
+      <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
+        <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+          <div>
+            <h3 className="text-base font-bold text-[#0B1220] tracking-tight">
+              Failed Notification Deliveries
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              SMS and email delivery failures requiring staff attention
+            </p>
+          </div>
+          <Badge variant={failedJobs.length > 0 ? 'destructive' : 'success'}>
+            {failedJobs.length} Failed
+          </Badge>
+        </div>
+        <div className="p-5">
+          {failedJobs.length === 0 ? (
+            <p className="text-xs text-slate-500">All scheduled SMS and email notifications are healthy.</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {failedJobs.map((job) => (
+                <div key={job.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-[#0B1220]">
+                        {job.ticketNumber || 'N/A'}
+                      </span>
+                      <Badge variant="neutral">{job.channel}</Badge>
+                      <span className="text-slate-500">{job.eventType}</span>
+                      {job.maskedRecipient && (
+                        <span className="font-mono text-slate-600">{job.maskedRecipient}</span>
+                      )}
+                    </div>
+                    <p className="text-rose-700 font-medium">
+                      {job.lastError || 'Delivery failed'} (Attempts: {job.attempts}/{job.maxAttempts})
+                    </p>
+                  </div>
+                  {job.maskedRecipient && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={retryingJobId === job.id}
+                      onClick={() => handleRetryNotificationJob(job.id)}
+                      className="text-xs shrink-0"
+                    >
+                      {retryingJobId === job.id ? 'Retrying...' : 'Retry Delivery'}
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

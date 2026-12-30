@@ -13,11 +13,13 @@ export function initNotificationSubscribers(): void {
     return;
   }
 
-  // 1. Listen for Ticket Lifecycle transitions (CALLED, COMPLETED)
+  // 1. Listen for Ticket Lifecycle transitions (ISSUED, CALLED, COMPLETED)
   eventBus.on(REALTIME_EVENTS.TICKET_UPDATED, (payload: TicketUpdatedPayload) => {
     if (!payload?.ticket) return;
 
-    if (payload.action === 'CALLED') {
+    if (payload.action === 'ISSUED') {
+      void notificationService.handleTicketIssued(payload.ticket);
+    } else if (payload.action === 'CALLED') {
       void notificationService.handleTicketCalled(payload.ticket);
     } else if (payload.action === 'COMPLETED') {
       void notificationService.handleTicketCompleted(payload.ticket);

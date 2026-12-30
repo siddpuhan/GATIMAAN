@@ -262,7 +262,7 @@ Multi-channel notification dispatch records and in-app message feed.
 | `id`         | `TEXT`                | PK, `@default(uuid())`       | Notification identifier.                         |
 | `ticket_id`  | `TEXT`                | FK -> `tickets.id`, Set Null | Related ticket.                                  |
 | `user_id`    | `TEXT`                | FK -> `users.id`, Set Null   | Target recipient user.                           |
-| `channel`    | `NotificationChannel` | Not Null                     | Dispatch medium (`SMS`, `WHATSAPP`, `WEB_PUSH`). |
+| `channel`    | `NotificationChannel` | Not Null                     | Dispatch medium (`SMS`, `EMAIL`, `WHATSAPP`, `WEB_PUSH`). |
 | `recipient`  | `TEXT`                | Not Null                     | Target phone or push token.                      |
 | `message`    | `TEXT`                | Not Null                     | Notification text content.                       |
 | `status`     | `NotificationStatus`  | `@default(PENDING)`          | Delivery status.                                 |
@@ -272,3 +272,37 @@ Multi-channel notification dispatch records and in-app message feed.
 | `updated_at` | `TIMESTAMP`           | `@updatedAt`                 | Last modification timestamp.                     |
 
 _Indexes_: `ticket_id`, `user_id`, `status`, `read`.
+
+---
+
+### 11. `notification_jobs`
+
+Durable PostgreSQL job queue for automatic SMS and email notifications (`TICKET_ISSUED`, `TICKET_CALLED`, `TICKET_COMPLETED`).
+
+| Column                | Type                    | Constraints / Modifiers      | Description                                                |
+| :-------------------- | :---------------------- | :--------------------------- | :--------------------------------------------------------- |
+| `id`                  | `TEXT`                  | PK, `@default(uuid())`       | Delivery job identifier.                                   |
+| `ticket_id`           | `TEXT`                  | FK -> `tickets.id`, Set Null | Related ticket.                                            |
+| `user_id`             | `TEXT`                  | FK -> `users.id`, Set Null   | Target recipient user.                                     |
+| `event_type`          | `NotificationEventType` | Not Null                     | `TICKET_ISSUED`, `TICKET_CALLED`, `TICKET_COMPLETED`.      |
+| `channel`             | `NotificationChannel`   | Not Null                     | Delivery channel (`SMS` or `EMAIL`).                       |
+| `recipient`           | `TEXT`                  | Nullable                     | Phone or email (masked in staff API responses).            |
+| `subject`             | `TEXT`                  | Nullable                     | Email subject line (nullable for SMS).                     |
+| `message`             | `TEXT`                  | Not Null                     | Rendered message payload.                                  |
+| `idempotency_key`     | `TEXT`                  | `UNIQUE`, Not Null           | Deduplication key (`ticket:<id>:<event>:<channel>`).       |
+| `status`              | `NotificationJobStatus` | `@default(PENDING)`          | `PENDING`, `PROCESSING`, `SENT`, `FAILED`.                 |
+| `attempts`            | `INTEGER`               | `@default(0)`                | Delivery attempts performed.                               |
+| `max_attempts`        | `INTEGER`               | `@default(3)`                | Maximum retry limit.                                       |
+| `next_attempt_at`     | `TIMESTAMP`             | `@default(now())`            | Scheduled retry timestamp.                                 |
+| `provider_name`       | `TEXT`                  | Nullable                     | Provider identifier (`CONSOLE`, `TWILIO`, `RESEND`, etc.). |
+| `provider_message_id` | `TEXT`                  | Nullable                     | Provider acceptance ID.                                    |
+| `last_error`          | `TEXT`                  | Nullable                     | Sanitized failure reason.                                  |
+| `sent_at`             | `TIMESTAMP`             | Nullable                     | Provider acceptance timestamp.                             |
+| `created_at`          | `TIMESTAMP`             | `@default(now())`            | Creation timestamp.                                        |
+| `updated_at`          | `TIMESTAMP`             | `@updatedAt`                 | Last modification timestamp.                               |
+
+_Indexes & Constraints_: `UNIQUE (idempotency_key)`, `(status, next_attempt_at)`, `ticket_id`, `user_id`, `channel`.
+
+Ticket issuance, calling, and completion create their notification jobs in the same database transaction as the ticket change. `SENT` means the external provider accepted the request; it does not prove delivery to the recipient. If an external provider accepts a message but the response is lost, a retry may duplicate delivery unless that provider supports idempotency for the request.
+
+> Note: `tickets` also stores optional `contact_phone` and `contact_email` columns for per-ticket notification delivery.

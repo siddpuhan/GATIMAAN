@@ -140,6 +140,12 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
     (claims?.full_name as string | undefined) ||
     (claims?.first_name ? `${claims.first_name} ${claims.last_name || ''}`.trim() : null);
 
+  const rawPhone =
+    (claims?.phone_number as string | undefined) ||
+    (claims?.primary_phone_number as string | undefined) ||
+    null;
+  const phone = rawPhone && /^\+?[0-9]{10,15}$/.test(rawPhone.trim()) ? rawPhone.trim() : null;
+
   const authoritativeRole = extractRoleFromAuth(authData);
 
   const byClerkId = await prisma.user.findUnique({
@@ -149,7 +155,12 @@ export async function syncUserRecord(auth: NonNullable<AuthData | (() => AuthDat
   if (byClerkId) {
     const updated = await prisma.user.update({
       where: { id: byClerkId.id },
-      data: { email, name, role: authoritativeRole },
+      data: {
+        email,
+        name,
+        role: authoritativeRole,
+        ...(phone && !byClerkId.phone ? { phone } : {}),
+      },
     });
     return {
       id: updated.id,

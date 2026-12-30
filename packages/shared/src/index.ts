@@ -50,6 +50,7 @@ export enum DemandLevel {
 // Canonical Notification Channels (§10)
 export enum NotificationChannel {
   SMS = 'SMS',
+  EMAIL = 'EMAIL',
   WHATSAPP = 'WHATSAPP',
   WEB_PUSH = 'WEB_PUSH',
 }
@@ -57,6 +58,21 @@ export enum NotificationChannel {
 // Canonical Notification Dispatch Status (§10)
 export enum NotificationStatus {
   PENDING = 'PENDING',
+  SENT = 'SENT',
+  FAILED = 'FAILED',
+}
+
+// Canonical Notification Event Types (Phase 2 Automation)
+export enum NotificationEventType {
+  TICKET_ISSUED = 'TICKET_ISSUED',
+  TICKET_CALLED = 'TICKET_CALLED',
+  TICKET_COMPLETED = 'TICKET_COMPLETED',
+}
+
+// Durable Notification Delivery Job Status (Phase 2 Automation)
+export enum NotificationJobStatus {
+  PENDING = 'PENDING',
+  PROCESSING = 'PROCESSING',
   SENT = 'SENT',
   FAILED = 'FAILED',
 }
@@ -180,6 +196,20 @@ export interface CounterWithSessionDTO extends CounterDTO {
 export const IssueTicketSchema = z.object({
   serviceId: z.string().uuid('Valid service ID is required'),
   priority: z.literal(1).optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9]{10,15}$/, 'Valid phone number (10-15 digits) is required')
+    .optional()
+    .nullable()
+    .or(z.literal('')),
+  contactEmail: z
+    .string()
+    .trim()
+    .email('Valid email address is required')
+    .optional()
+    .nullable()
+    .or(z.literal('')),
 }).strict();
 
 export type IssueTicketInput = z.input<typeof IssueTicketSchema>;
@@ -206,6 +236,8 @@ export interface TicketDTO {
   status: TicketStatus;
   priority: number;
   qrCode: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
   issuedAt: Date | string;
   calledAt: Date | string | null;
   servedAt: Date | string | null;
@@ -468,3 +500,32 @@ export const GetNotificationsQuerySchema = z.object({
 });
 
 export type GetNotificationsQueryInput = z.infer<typeof GetNotificationsQuerySchema>;
+
+export interface NotificationJobDTO {
+  id: string;
+  ticketId: string | null;
+  ticketNumber: string | null;
+  serviceName: string | null;
+  userId: string | null;
+  eventType: NotificationEventType;
+  channel: NotificationChannel;
+  maskedRecipient: string | null;
+  status: NotificationJobStatus;
+  attempts: number;
+  maxAttempts: number;
+  nextAttemptAt: Date | string;
+  providerName: string | null;
+  providerMessageId: string | null;
+  lastError: string | null;
+  sentAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export const GetNotificationJobsQuerySchema = z.object({
+  status: z.nativeEnum(NotificationJobStatus).optional(),
+  channel: z.nativeEnum(NotificationChannel).optional(),
+  limit: z.coerce.number().int().positive().max(100).optional().default(50),
+});
+
+export type GetNotificationJobsQueryInput = z.infer<typeof GetNotificationJobsQuerySchema>;

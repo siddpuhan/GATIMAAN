@@ -185,6 +185,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
       });
       assert.strictEqual(ticketAck.success, true);
       assert.strictEqual(ticketAck.room, `ticket:${issued.body.id}`);
+      await request(server).post(`/api/tickets/${issued.body.id}/cancel`).expect(200);
 
       // 2. Subscribe to queue
       const queueAck = await new Promise<SubscriptionAck>((resolve) => {
@@ -325,7 +326,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     // 1. Issue a new ticket
     const res = await request(server)
       .post('/api/tickets/issue')
-      .send({ serviceId, priority: 2 })
+      .send({ serviceId, priority: 1 })
       .expect(201);
 
     const ticketId = res.body.id;
@@ -509,6 +510,7 @@ describe('Realtime & Socket.IO Integration Tests', () => {
     const client = Client(serverUrl, {
       transports: ['websocket'],
       reconnection: false,
+      auth: { token: 'test-admin' },
     });
 
     try {
