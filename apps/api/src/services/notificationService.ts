@@ -2,15 +2,12 @@ import {
   NotificationDTO,
   NotificationChannel,
   NotificationStatus,
-  NotificationEventType,
   REALTIME_EVENTS,
   TicketDTO,
 } from '@gatimaan/shared';
 import { prisma } from '../db/client.js';
-import { config } from '../config/env.js';
 import { eventBus } from '../events/eventBus.js';
 import { notificationDeliveryService } from './notificationDeliveryService.js';
-import { isDeliverableEmail, isDeliverablePhone } from './notifications/piiMask.js';
 import { NotFoundError } from '../errors/appErrors.js';
 
 export interface CreateNotificationInput {
@@ -22,35 +19,6 @@ export interface CreateNotificationInput {
 }
 
 export class NotificationService {
-  /**
-   * Resolves deliverable phone and email for a ticket from per-ticket contact fields
-   * first, falling back to the associated user profile.
-   */
-  private async resolveTicketContacts(ticket: TicketDTO): Promise<{
-    phone: string | null;
-    email: string | null;
-    serviceName: string;
-  }> {
-    const dbTicket = await prisma.ticket.findUnique({
-      where: { id: ticket.id },
-      select: {
-        contactPhone: true,
-        contactEmail: true,
-        service: { select: { name: true } },
-        user: { select: { phone: true, email: true } },
-      },
-    });
-
-    const rawPhone = ticket.contactPhone ?? dbTicket?.contactPhone ?? dbTicket?.user?.phone ?? null;
-    const rawEmail = ticket.contactEmail ?? dbTicket?.contactEmail ?? dbTicket?.user?.email ?? null;
-
-    return {
-      phone: isDeliverablePhone(rawPhone) ? rawPhone.trim() : null,
-      email: isDeliverableEmail(rawEmail) ? rawEmail.trim().toLowerCase() : null,
-      serviceName: ticket.service?.name || dbTicket?.service?.name || 'Public Service',
-    };
-  }
-
   /**
    * Creates and persists an in-app notification, and emits a real-time event on the eventBus.
    */
@@ -227,149 +195,26 @@ export class NotificationService {
     return { count: result.count };
   }
 
-  /**
-   * Handles ticket created event: enqueues durable SMS and email confirmations
-   * with ticket number, service name, and tracking link.
-   */
-  async handleTicketIssued(ticket: TicketDTO): Promise<void> {
-    try {
-      const { phone, email, serviceName } = await this.resolveTicketContacts(ticket);
-      const trackingUrl = `${config.appBaseUrl}/ticket/${ticket.id}`;
-
-      const smsMessage = `GATIMAAN: Token ${ticket.ticketNumber} for ${serviceName} is confirmed. Track live status: ${trackingUrl}`;
-      const emailSubject = `GATIMAAN Token ${ticket.ticketNumber} Confirmed — ${serviceName}`;
-      const emailText = [
-        `Your digital queue token has been issued.`,
-        ``,
-        `Token Number: ${ticket.ticketNumber}`,
-        `Service: ${serviceName}`,
-        `Track Live Status: ${trackingUrl}`,
-        ``,
-        `You will receive an SMS alert when it is your turn.`,
-      ].join('\n');
-
-      await Promise.all([
-        notificationDeliveryService.enqueueJob({
-          ticketId: ticket.id,
-          userId: ticket.userId,
-          eventType: NotificationEventType.TICKET_ISSUED,
-          channel: NotificationChannel.SMS,
-          recipient: phone,
-          message: smsMessage,
-          idempotencyKey: `ticket:${ticket.id}:TICKET_ISSUED:SMS`,
-        }),
-        notificationDeliveryService.enqueueJob({
-          ticketId: ticket.id,
-          userId: ticket.userId,
-          eventType: NotificationEventType.TICKET_ISSUED,
-          channel: NotificationChannel.EMAIL,
-          recipient: email,
-          subject: emailSubject,
-          message: emailText,
-          idempotencyKey: `ticket:${ticket.id}:TICKET_ISSUED:EMAIL`,
-        }),
-      ]);
-
-      void notificationDeliveryService.processDueJobs();
-    } catch (err) {
-      console.error('[NotificationService] Error handling ticket issued:', err instanceof Error ? err.message : err);
-    }
+  /** Ticket emails are persisted with the ticket transition. Wake the worker. */
+  async handleTicketIssued(_ticket: TicketDTO): Promise<void> {
+    void notificationDeliveryService.processDueJobs();
   }
 
-  /**
-   * Handles ticket called event:
-   * 1. Keeps existing in-app WEB_PUSH alert working.
-   * 2. Enqueues an SMS with ticket number and counter.
-   * 3. Does NOT send a turn email.
-   */
   async handleTicketCalled(ticket: TicketDTO): Promise<void> {
-    try {
-      const counterName = ticket.counter
-        ? `Counter ${ticket.counter.counterNumber}`
-        : 'the designated counter';
-
-      if (ticket.userId) {
-        const inAppMessage = `Your token ${ticket.ticketNumber} is now being served. Please proceed to ${counterName}.`;
-        await this.createNotification({
-          ticketId: ticket.id,
-          userId: ticket.userId,
-          message: inAppMessage,
-        });
-      }
-
-      const { phone } = await this.resolveTicketContacts(ticket);
-      const smsMessage = `GATIMAAN: It is your turn! Token ${ticket.ticketNumber} has been called. Please proceed to ${counterName}.`;
-
-      await notificationDeliveryService.enqueueJob({
-        ticketId: ticket.id,
-        userId: ticket.userId,
-        eventType: NotificationEventType.TICKET_CALLED,
-        channel: NotificationChannel.SMS,
-        recipient: phone,
-        message: smsMessage,
-        idempotencyKey: `ticket:${ticket.id}:TICKET_CALLED:SMS`,
-      });
-
-      void notificationDeliveryService.processDueJobs();
-    } catch (err) {
-      console.error('[NotificationService] Error handling ticket called:', err instanceof Error ? err.message : err);
+    if (ticket.userId) {
+      const counter = ticket.counter ? `Counter ${ticket.counter.counterNumber}` : 'the designated counter';
+      await this.createNotification({ ticketId: ticket.id, userId: ticket.userId,
+        message: `Your token ${ticket.ticketNumber} is now being served. Please proceed to ${counter}.` });
     }
+    void notificationDeliveryService.processDueJobs();
   }
 
-  /**
-   * Handles ticket completed event:
-   * 1. Keeps existing in-app WEB_PUSH alert working.
-   * 2. Enqueues completion confirmation by SMS and EMAIL.
-   */
   async handleTicketCompleted(ticket: TicketDTO): Promise<void> {
-    try {
-      if (ticket.userId) {
-        const inAppMessage = `Your service for token ${ticket.ticketNumber} has been completed. Thank you for using GATIMAAN.`;
-        await this.createNotification({
-          ticketId: ticket.id,
-          userId: ticket.userId,
-          message: inAppMessage,
-        });
-      }
-
-      const { phone, email, serviceName } = await this.resolveTicketContacts(ticket);
-      const smsMessage = `GATIMAAN: Your service for token ${ticket.ticketNumber} (${serviceName}) has been completed. Thank you for using GATIMAAN.`;
-      const emailSubject = `GATIMAAN Service Completed — Token ${ticket.ticketNumber}`;
-      const emailText = [
-        `Your service has been completed.`,
-        ``,
-        `Token Number: ${ticket.ticketNumber}`,
-        `Service: ${serviceName}`,
-        ``,
-        `Thank you for using GATIMAAN.`,
-      ].join('\n');
-
-      await Promise.all([
-        notificationDeliveryService.enqueueJob({
-          ticketId: ticket.id,
-          userId: ticket.userId,
-          eventType: NotificationEventType.TICKET_COMPLETED,
-          channel: NotificationChannel.SMS,
-          recipient: phone,
-          message: smsMessage,
-          idempotencyKey: `ticket:${ticket.id}:TICKET_COMPLETED:SMS`,
-        }),
-        notificationDeliveryService.enqueueJob({
-          ticketId: ticket.id,
-          userId: ticket.userId,
-          eventType: NotificationEventType.TICKET_COMPLETED,
-          channel: NotificationChannel.EMAIL,
-          recipient: email,
-          subject: emailSubject,
-          message: emailText,
-          idempotencyKey: `ticket:${ticket.id}:TICKET_COMPLETED:EMAIL`,
-        }),
-      ]);
-
-      void notificationDeliveryService.processDueJobs();
-    } catch (err) {
-      console.error('[NotificationService] Error handling ticket completed:', err instanceof Error ? err.message : err);
+    if (ticket.userId) {
+      await this.createNotification({ ticketId: ticket.id, userId: ticket.userId,
+        message: `Your service for token ${ticket.ticketNumber} has been completed. Thank you for using GATIMAAN.` });
     }
+    void notificationDeliveryService.processDueJobs();
   }
 
   /**

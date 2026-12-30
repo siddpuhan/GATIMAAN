@@ -570,7 +570,7 @@ Private subscriptions use a Clerk session token in the Socket.IO `auth.token` ha
 
 ### `GET /api/admin/notifications/jobs`
 - **Auth**: `requireAuth`, `requireRole([UserRole.ADMIN, UserRole.OPERATOR])`
-- **Description**: Lists durable SMS/Email notification delivery jobs with masked recipient contact details for staff visibility into delivery status and failures.
+- **Description**: Lists email notification delivery jobs with masked recipient contact details for staff visibility into delivery status and failures. SMS delivery is disabled.
 - **Query Params**:
   - `status` (`PENDING` | `PROCESSING` | `SENT` | `FAILED`, optional)
   - `channel` (`SMS` | `EMAIL`, optional)

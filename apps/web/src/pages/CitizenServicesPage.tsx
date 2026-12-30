@@ -34,7 +34,6 @@ export function CitizenServicesPage() {
 
   // Modal and issuance state
   const [selectedServiceForConfirmation, setSelectedServiceForConfirmation] = useState<ServiceDTO | null>(null);
-  const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [isIssuing, setIsIssuing] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
@@ -156,7 +155,6 @@ export function CitizenServicesPage() {
 
     // Citizen is authenticated: prefill contact details and open confirmation dialog
     setIssueError(null);
-    setContactPhone(user?.primaryPhoneNumber?.phoneNumber || '');
     setContactEmail(user?.primaryEmailAddress?.emailAddress || '');
     setSelectedServiceForConfirmation(service);
   };
@@ -195,7 +193,6 @@ export function CitizenServicesPage() {
         body: JSON.stringify({
           serviceId: selectedServiceForConfirmation.id,
           priority: 1,
-          ...(contactPhone.trim() ? { contactPhone: contactPhone.trim() } : {}),
           ...(contactEmail.trim() ? { contactEmail: contactEmail.trim() } : {}),
         }),
       });
@@ -478,29 +475,15 @@ export function CitizenServicesPage() {
             <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
               <div>
                 <h4 className="text-xs font-bold text-[#0B1730] uppercase tracking-wider">
-                  {language === 'hi' ? 'सूचना संपर्क विवरण (SMS / ईमेल)' : 'Notification Contact Details (SMS / Email)'}
+                  {language === 'hi' ? 'सूचना के लिए ईमेल' : 'Notification Email'}
                 </h4>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   {language === 'hi'
-                    ? 'टोकन पुष्टि, बारी आने पर SMS और सेवा पूर्ण होने की सूचना के लिए।'
-                    : 'Used for booking confirmation, turn SMS alert, and completion notice.'}
+                    ? 'टोकन पुष्टि, बारी आने और सेवा पूर्ण होने की सूचना के लिए।'
+                    : 'Used for ticket confirmation, your turn, and service completion emails.'}
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="ticket-contact-phone" className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    {language === 'hi' ? 'मोबाइल नंबर (SMS)' : 'Mobile Number (SMS)'}
-                  </label>
-                  <input
-                    id="ticket-contact-phone"
-                    type="tel"
-                    value={contactPhone}
-                    onChange={(e) => setContactPhone(e.target.value)}
-                    placeholder="+919876543210"
-                    disabled={isIssuing}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0B1730]"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label htmlFor="ticket-contact-email" className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {language === 'hi' ? 'ईमेल पता' : 'Email Address'}

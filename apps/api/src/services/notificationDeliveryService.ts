@@ -122,6 +122,7 @@ export class NotificationDeliveryService {
       where: {
         id: jobId,
         status: NotificationJobStatus.PENDING,
+        channel: NotificationChannel.EMAIL,
         nextAttemptAt: { lte: now },
       },
       data: {
@@ -286,6 +287,7 @@ export class NotificationDeliveryService {
           const dueJobs = await prisma.notificationJob.findMany({
             where: {
               status: NotificationJobStatus.PENDING,
+              channel: NotificationChannel.EMAIL,
               nextAttemptAt: { lte: new Date() },
             },
             orderBy: { nextAttemptAt: 'asc' },
@@ -363,10 +365,11 @@ export class NotificationDeliveryService {
    * Lists notification delivery jobs for authorized staff with masked PII.
    */
   async getJobsForStaff(query: Partial<GetNotificationJobsQueryInput> = {}): Promise<NotificationJobDTO[]> {
+    if (query.channel && query.channel !== NotificationChannel.EMAIL) return [];
     const rows = await prisma.notificationJob.findMany({
       where: {
         ...(query.status ? { status: query.status } : {}),
-        ...(query.channel ? { channel: query.channel } : {}),
+        channel: NotificationChannel.EMAIL,
       },
       orderBy: { createdAt: 'desc' },
       take: query.limit ?? 50,
@@ -401,6 +404,10 @@ export class NotificationDeliveryService {
 
     if (!existing) {
       throw new NotFoundError(`Notification job '${jobId}' not found`);
+    }
+
+    if (existing.channel !== NotificationChannel.EMAIL) {
+      throw new ConflictError('Only email delivery is enabled');
     }
 
     if (existing.status !== NotificationJobStatus.FAILED) {

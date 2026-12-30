@@ -2,10 +2,12 @@ import { config } from '../../config/env.js';
 import { SmsProvider } from './smsProvider.js';
 import { consoleSmsProvider } from './consoleSmsProvider.js';
 import { twilioSmsProvider } from './twilioSmsProvider.js';
+import { fast2SmsProvider } from './fast2SmsProvider.js';
 
 export * from './smsProvider.js';
 export * from './consoleSmsProvider.js';
 export * from './twilioSmsProvider.js';
+export * from './fast2SmsProvider.js';
 
 let testSmsProviderOverride: SmsProvider | null = null;
 
@@ -26,6 +28,9 @@ export function getActiveSmsProvider(): SmsProvider {
   }
   if (config.smsProvider === 'twilio') {
     return twilioSmsProvider;
+  }
+  if (config.smsProvider === 'fast2sms') {
+    return fast2SmsProvider;
   }
   return consoleSmsProvider;
 }

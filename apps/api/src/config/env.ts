@@ -25,6 +25,7 @@ export const config = {
   directUrl: process.env.DIRECT_URL || '',
   clerkSecretKey: process.env.CLERK_SECRET_KEY || '',
   smsProvider: (process.env.SMS_PROVIDER || 'console').toLowerCase(),
+  fast2SmsApiKey: process.env.FAST2SMS_API_KEY || '',
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
   twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
   twilioFromNumber: process.env.TWILIO_FROM_NUMBER || '',
