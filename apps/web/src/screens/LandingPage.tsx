@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/index.js';
+import TextLoop from '../components/citizen/TextLoop.jsx';
 import { HeroTicket } from '../components/citizen/HeroTicket.js';
 
 export function LandingPage() {
@@ -25,7 +26,20 @@ export function LandingPage() {
 
   return (
     <div className="queue-home">
-      <section className="visit-hero" aria-labelledby="home-title" lang={hi ? 'hi' : 'en'}>
+      <section className="visit-hero-shell" aria-labelledby="home-title" lang={hi ? 'hi' : 'en'}>
+        <div className="hero-text-ribbon" aria-hidden="true">
+          <TextLoop
+            text={hi ? 'स्मार्ट कतार प्रबंधन' : 'Smart queue management'}
+            speed={34}
+            curviness={62}
+            tilt={-6}
+            fontSize={32}
+            ribbonWidth={56}
+            ribbonColor="#ff630a"
+            pauseOnHover={false}
+          />
+        </div>
+        <div className="visit-hero">
         <div className="visit-copy">
           <h1 id="home-title">
             <span className="visit-line-main">{hi ? 'लाइन में नहीं।' : 'Less time in line.'}</span>
@@ -46,6 +60,7 @@ export function LandingPage() {
           </div>
         </div>
         <HeroTicket hi={hi} />
+        </div>
       </section>
       <section className="token-rail" aria-labelledby="demo-title">
         <header>

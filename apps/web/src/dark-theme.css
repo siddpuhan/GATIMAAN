@@ -2259,3 +2259,22 @@ body, .citizen-shell { background:#121212; color:#f4f1ee; font-family:Inter,ui-s
   .live-pass-stat { display:flex; align-items:baseline; justify-content:space-between; }
   .live-pass-details-grid { grid-template-columns:1fr; gap:10px; }
 }
+/* The ribbon and the original two-column hero occupy independent layers. */
+.visit-hero-shell { position:relative; isolation:isolate; min-width:0; }
+.visit-hero-shell > .visit-hero { z-index:1; }
+.citizen-shell:has(.visit-hero-shell) { overflow-x:clip; }
+.hero-text-ribbon {
+  position:absolute;
+  inset:0 auto 0 50%;
+  width:100vw;
+  transform:translateX(-50%);
+  z-index:0;
+  overflow:hidden;
+  pointer-events:none;
+  display:grid;
+  align-items:center;
+  opacity:.48;
+}
+.hero-text-ribbon .text-loop { width:100%; transform:translateY(14%); }
+.hero-text-ribbon .text-loop-svg { display:block; width:100%; height:auto; }
+@media (forced-colors:active) { .hero-text-ribbon { display:none; } }

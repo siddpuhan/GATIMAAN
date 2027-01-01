@@ -1,6 +1,6 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { UserRole } from '@gatimaan/shared';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.js';
 import { CitizenHeader } from './components/citizen/CitizenHeader.js';
@@ -139,6 +139,24 @@ function CitizenLayout({
   );
 }
 
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if (hash) {
+      const id = hash.slice(1);
+      const timer = window.setTimeout(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    window.scrollTo(0, 0);
+    return undefined;
+  }, [pathname, hash]);
+
+  return null;
+}
+
 export function App() {
   const { getToken, userId } = useAuth();
   setSocketTokenProvider(getToken, userId ?? null);
@@ -147,7 +165,9 @@ export function App() {
   const [highContrast, setHighContrast] = useState(false);
 
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <Routes>
       {/* 1. Public Citizen Routes wrapped in CitizenLayout */}
       <Route
         element={
@@ -183,6 +203,7 @@ export function App() {
         }
       />
     </Routes>
+    </>
   );
 }
 
