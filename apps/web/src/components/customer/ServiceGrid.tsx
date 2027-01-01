@@ -245,16 +245,16 @@ export function ServiceGrid({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="service-catalog space-y-8">
       {/* Search & Filter Header (Wide Layout) */}
       <div className="bg-white border border-[#B8AEA4] rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 className="text-xl sm:text-2xl font-black text-[#0B1730] tracking-tight">
-              {t('services.title')}
+              {language === 'hi' ? 'अपनी सेवा खोजें' : 'Find your service'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
-              {t('services.subtitle')}
+              {language === 'hi' ? 'नाम से खोजें या विभाग चुनें।' : 'Search by name or choose a department to get started.'}
             </p>
           </div>
 
@@ -263,6 +263,7 @@ export function ServiceGrid({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label={language === 'hi' ? 'सेवाएं खोजें' : 'Search services'}
               placeholder={t('services.searchPlaceholder')}
               className="w-full pl-10 pr-9 py-2.5 bg-[#F8FAFC] border border-slate-300 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-[#0B1730] focus:border-[#0B1730] transition shadow-2xs"
             />
@@ -387,7 +388,7 @@ export function ServiceGrid({
                 </div>
 
                 {/* Service Cards Grid for Category (Wide 3-Column Desktop Grid) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 xl:gap-6 items-stretch">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
                   {category.services.map((service) => (
                     <ServiceCard
                       key={service.id}

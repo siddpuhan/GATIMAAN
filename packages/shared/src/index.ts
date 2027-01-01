@@ -68,6 +68,8 @@ export enum NotificationEventType {
   TICKET_CALLED = 'TICKET_CALLED',
   TICKET_COMPLETED = 'TICKET_COMPLETED',
   APPOINTMENT_BOOKED = 'APPOINTMENT_BOOKED',
+  APPOINTMENT_REMINDER = 'APPOINTMENT_REMINDER',
+  APPOINTMENT_RESCHEDULED = 'APPOINTMENT_RESCHEDULED',
 }
 
 // Durable Notification Delivery Job Status (Phase 2 Automation)
@@ -103,8 +105,9 @@ export const CreateAppointmentSlotSchema = z.object({
 }).strict().refine((v) => new Date(v.endsAt) > new Date(v.startsAt), { message: 'End time must be after start time' });
 export type CreateAppointmentSlotInput = z.infer<typeof CreateAppointmentSlotSchema>;
 export const BookAppointmentSchema = z.object({ slotId: z.string().uuid() }).strict();
-export interface AppointmentSlotDTO { id: string; serviceId: string; startsAt: string; endsAt: string; capacity: number; available: number; }
-export interface AppointmentDTO { id: string; slotId: string; status: 'BOOKED' | 'CHECKED_IN' | 'CANCELLED'; ticketId: string | null; startsAt: string; endsAt: string; serviceName: string; }
+export const UpdateAppointmentSlotSchema = z.object({ capacity: z.number().int().min(1).max(1000).optional(), isActive: z.boolean().optional() }).strict().refine((v) => v.capacity !== undefined || v.isActive !== undefined, { message: 'No changes supplied' });
+export interface AppointmentSlotDTO { id: string; serviceId: string; startsAt: string; endsAt: string; capacity: number; available: number; isActive: boolean; }
+export interface AppointmentDTO { id: string; slotId: string; status: 'BOOKED' | 'CHECKED_IN' | 'CANCELLED' | 'NO_SHOW'; ticketId: string | null; startsAt: string; endsAt: string; serviceName: string; serviceId: string; }
 
 export const CreateServiceSchema = z.object({
   code: z.string().min(2, 'Code must be at least 2 characters').max(10).trim().toUpperCase(),

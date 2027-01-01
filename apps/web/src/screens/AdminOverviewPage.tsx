@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
 import {
@@ -10,7 +10,6 @@ import {
   FootfallUpdatedPayload,
   PredictionUpdatedPayload,
   ServiceUpdatedPayload,
-  NotificationJobDTO,
 } from '@gatimaan/shared';
 import {
   useFootfallSubscription,
@@ -20,10 +19,17 @@ import {
 import { useSocketConnection, useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { Button } from '../components/ui/Button.js';
 import { Badge, BadgeVariant } from '../components/ui/Badge.js';
-import { LoadingState } from '../components/ui/FeedbackStates.js';
 
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
+type Section = 'services' | 'counters' | 'footfall' | 'predictions';
+type LoadStatus = 'loading' | 'ready' | 'error';
+const initialStatus: Record<Section, LoadStatus> = {
+  services: 'loading', counters: 'loading', footfall: 'loading', predictions: 'loading',
+};
+function statusText(status: LoadStatus): string {
+  return status === 'loading' ? 'Loading…' : 'Unavailable';
+}
 
 function getDemandBadgeVariant(level?: DemandLevel): BadgeVariant {
   switch (level) {
@@ -72,83 +78,48 @@ export function AdminOverviewPage() {
   const [counters, setCounters] = useState<CounterWithSessionDTO[]>([]);
   const [footfall, setFootfall] = useState<FootfallSummaryDTO | null>(null);
   const [predictions, setPredictions] = useState<PredictionSummaryDTO[]>([]);
-  const [failedJobs, setFailedJobs] = useState<NotificationJobDTO[]>([]);
-  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
 
   // Runtime states
-  const [isLoading, setIsLoading] = useState(true);
+  const [status, setStatus] = useState(initialStatus);
+  const requestVersion = useRef(0);
   const { liveState, connected: isSocketConnected } = useSocketConnection();
 
-  // Primary Data Ingestion Fetcher
+  // Load each section independently so one slow endpoint cannot block the dashboard.
   const fetchOverviewData = useCallback(async () => {
+    const version = ++requestVersion.current;
+    setStatus(initialStatus);
     try {
       const token = await getToken();
-      const authHeaders: Record<string, string> = {};
-      if (token) {
-        authHeaders['Authorization'] = `Bearer ${token}`;
-      }
-
-      const [servicesRes, countersRes, footfallRes, predictionsRes, failedJobsRes] = await Promise.all([
-        fetch(`${API_BASE}/api/services`, { headers: authHeaders }),
-        fetch(`${API_BASE}/api/counters`, { headers: authHeaders }),
-        fetch(`${API_BASE}/api/footfall/current`, { headers: authHeaders }),
-        fetch(`${API_BASE}/api/prediction/current`, { headers: authHeaders }),
-        fetch(`${API_BASE}/api/admin/notifications/jobs?status=FAILED&limit=10`, { headers: authHeaders }),
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const load = async <T,>(section: Section, path: string, update: (data: T) => void) => {
+        try {
+          const response = await fetch(`${API_BASE}${path}`, { headers, signal: AbortSignal.timeout(30000) });
+          if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+          const data = await response.json() as T;
+          if (version === requestVersion.current) {
+            update(data);
+            setStatus((prev) => ({ ...prev, [section]: 'ready' }));
+          }
+        } catch {
+          if (version === requestVersion.current) setStatus((prev) => ({ ...prev, [section]: 'error' }));
+        }
+      };
+      await Promise.all([
+        load<ServiceDTO[]>('services', '/api/services', setServices),
+        load<CounterWithSessionDTO[]>('counters', '/api/counters', setCounters),
+        load<FootfallSummaryDTO>('footfall', '/api/footfall/current', setFootfall),
+        load<PredictionSummaryDTO[]>('predictions', '/api/prediction/current', setPredictions),
       ]);
-
-      if (servicesRes.ok) {
-        const servicesData: ServiceDTO[] = await servicesRes.json();
-        setServices(servicesData);
-      }
-
-      if (countersRes.ok) {
-        const countersData: CounterWithSessionDTO[] = await countersRes.json();
-        setCounters(countersData);
-      }
-
-      if (footfallRes.ok) {
-        const footfallData: FootfallSummaryDTO = await footfallRes.json();
-        setFootfall(footfallData);
-      }
-
-      if (predictionsRes.ok) {
-        const predictionsData: PredictionSummaryDTO[] = await predictionsRes.json();
-        setPredictions(predictionsData);
-      }
-
-      if (failedJobsRes.ok) {
-        const jobsData: NotificationJobDTO[] = await failedJobsRes.json();
-        setFailedJobs(jobsData);
-      }
     } catch {
-      // Keep silent fallback on polling failure to prevent jarring UI error alerts
-    } finally {
-      setIsLoading(false);
+      if (version === requestVersion.current) {
+        setStatus({ services: 'error', counters: 'error', footfall: 'error', predictions: 'error' });
+      }
     }
   }, [getToken]);
 
-  const handleRetryNotificationJob = useCallback(
-    async (jobId: string) => {
-      try {
-        setRetryingJobId(jobId);
-        const token = await getToken();
-        if (!token) return;
-        const res = await fetch(`${API_BASE}/api/admin/notifications/jobs/${jobId}/retry`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok) {
-          await fetchOverviewData();
-        }
-      } finally {
-        setRetryingJobId(null);
-      }
-    },
-    [getToken, fetchOverviewData]
-  );
-
   useEffect(() => {
-    fetchOverviewData();
+    void fetchOverviewData();
+    return () => { requestVersion.current += 1; };
   }, [fetchOverviewData]);
 
   // Reconnection recovery (Phase 14)
@@ -244,15 +215,12 @@ export function AdminOverviewPage() {
     return map;
   }, [predictions]);
 
-  if (isLoading) {
-    return <LoadingState message="Loading centre overview..." />;
-  }
-
   return (
-    <div className="space-y-6">
+    <div className="admin-dashboard space-y-6">
       {/* 1. Page Section Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div>
+          <span className="admin-overview-eyebrow">GATIMAAN / OPERATIONS</span>
           <h1 className="text-2xl font-bold text-[#0B1220] tracking-tight">Centre Overview</h1>
           <p className="text-xs text-slate-500 mt-0.5">Live operational status across services, queues, and counters</p>
         </div>
@@ -275,6 +243,13 @@ export function AdminOverviewPage() {
         </div>
       </div>
 
+      {Object.values(status).includes('error') && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <span>Some dashboard data could not be loaded.</span>
+          <button type="button" className="font-semibold underline" onClick={() => void fetchOverviewData()}>Try again</button>
+        </div>
+      )}
+
       {/* 2. KPI Section (5 Cards with Navy Anchor Card) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* Active Desks */}
@@ -283,10 +258,10 @@ export function AdminOverviewPage() {
             Active Desks
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
-            {activeCounters.length} <span className="text-base font-normal text-slate-400">/ {counters.length}</span>
+            {status.counters === 'ready' ? <>{activeCounters.length} <span className="text-base font-normal text-slate-400">/ {counters.length}</span></> : statusText(status.counters)}
           </div>
           <p className="text-xs text-slate-500">
-            {activeCounters.length > 0
+            {status.counters !== 'ready' ? statusText(status.counters) : activeCounters.length > 0
               ? `${activeCounters.length} desk${activeCounters.length > 1 ? 's' : ''} serving citizens`
               : 'All desks idle'}
           </p>
@@ -298,10 +273,10 @@ export function AdminOverviewPage() {
             Active Services
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
-            {activeServices.length} <span className="text-base font-normal text-slate-400">/ {services.length}</span>
+            {status.services === 'ready' ? <>{activeServices.length} <span className="text-base font-normal text-slate-400">/ {services.length}</span></> : statusText(status.services)}
           </div>
           <p className="text-xs text-slate-500">
-            {activeServices.length} service{activeServices.length > 1 ? 's' : ''} available
+            {status.services === 'ready' ? `${activeServices.length} service${activeServices.length > 1 ? 's' : ''} available` : statusText(status.services)}
           </p>
         </div>
 
@@ -311,7 +286,7 @@ export function AdminOverviewPage() {
             Waiting Citizens
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
-            {totalWaitingCount}
+            {status.predictions === 'ready' ? totalWaitingCount : statusText(status.predictions)}
           </div>
           <p className="text-xs text-slate-500">In facilitation queue</p>
         </div>
@@ -322,10 +297,10 @@ export function AdminOverviewPage() {
             Centre Occupancy
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-[#0B1220]">
-            {footfall?.currentOccupancy ?? 0}
+            {status.footfall === 'ready' ? footfall?.currentOccupancy ?? '—' : statusText(status.footfall)}
           </div>
           <p className="text-xs text-slate-500">
-            {footfall?.peakOccupancyToday
+            {status.footfall !== 'ready' ? statusText(status.footfall) : footfall?.peakOccupancyToday
               ? `Peak today: ${footfall.peakOccupancyToday}`
               : 'Citizens inside centre'}
           </p>
@@ -338,7 +313,7 @@ export function AdminOverviewPage() {
           </span>
           <div className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
             <span
-              className={`w-3 h-3 rounded-full ${
+              className={`w-3 h-3 rounded-full ${status.predictions !== 'ready' ? 'bg-slate-400' :
                 overallDemandLevel === DemandLevel.LOW
                   ? 'bg-[#18B981]'
                   : overallDemandLevel === DemandLevel.MEDIUM
@@ -348,7 +323,7 @@ export function AdminOverviewPage() {
                   : 'bg-rose-500 animate-pulse'
               }`}
             />
-            {overallDemandLevel}
+            {status.predictions === 'ready' ? overallDemandLevel : statusText(status.predictions)}
           </div>
           <p className="text-xs text-slate-400">Live rush index</p>
         </div>
@@ -371,15 +346,17 @@ export function AdminOverviewPage() {
               </Link>
             </div>
             <div className="p-5">
-              {activeServices.length === 0 ? (
+              {status.services !== 'ready' ? (
+                <p role="status" className="text-xs text-slate-500 py-6 text-center">{statusText(status.services)}</p>
+              ) : activeServices.length === 0 ? (
                 <p className="text-xs text-slate-500 py-6 text-center">No services currently active.</p>
               ) : (
                 <div className="divide-y divide-slate-100 border border-[#0B1220]/10 rounded-xl overflow-hidden bg-white">
                   {activeServices.map((service) => {
                     const pred = predictionMap.get(service.id);
-                    const waiting = pred?.waitingCount ?? 0;
+                    const waiting = pred?.waitingCount ?? '—';
                     const waitSecs = pred?.predictedWaitSeconds ?? null;
-                    const demand = pred?.demandLevel ?? DemandLevel.LOW;
+                    const demand = pred?.demandLevel;
 
                     return (
                       <div
@@ -423,7 +400,7 @@ export function AdminOverviewPage() {
 
                           <div className="min-w-[65px] text-right">
                             <Badge variant={getDemandBadgeVariant(demand)} size="sm">
-                              {demand}
+                              {demand ?? (status.predictions === 'loading' ? 'Loading…' : 'Unavailable')}
                             </Badge>
                           </div>
                         </div>
@@ -457,12 +434,12 @@ export function AdminOverviewPage() {
                   Next Hour Footfall
                 </span>
                 <div className="text-3xl font-black font-mono text-[#18B981]">
-                  +{totalForecastedNextHour}
+                  {status.predictions === 'ready' ? `+${totalForecastedNextHour}` : statusText(status.predictions)}
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
                   <span className="text-slate-300">Expected Demand:</span>
-                  <Badge variant={getDemandBadgeVariant(overallDemandLevel)} size="sm">
-                    {overallDemandLevel}
+                  <Badge variant={status.predictions === 'ready' ? getDemandBadgeVariant(overallDemandLevel) : 'neutral'} size="sm">
+                    {status.predictions === 'ready' ? overallDemandLevel : statusText(status.predictions)}
                   </Badge>
                 </div>
               </div>
@@ -495,7 +472,9 @@ export function AdminOverviewPage() {
               </Link>
             </div>
             <div className="p-5">
-              {counters.length === 0 ? (
+              {status.counters !== 'ready' ? (
+                <p role="status" className="text-xs text-slate-500 py-6 text-center">{statusText(status.counters)}</p>
+              ) : counters.length === 0 ? (
                 <p className="text-xs text-slate-500 py-6 text-center">No counters configured yet.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -567,7 +546,7 @@ export function AdminOverviewPage() {
                     Today Entries
                   </span>
                   <span className="text-xl font-mono font-black text-emerald-950 block mt-0.5">
-                    +{footfall?.todayCountIn ?? 0}
+                    {status.footfall === 'ready' ? `+${footfall?.todayCountIn ?? 0}` : statusText(status.footfall)}
                   </span>
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl">
@@ -575,7 +554,7 @@ export function AdminOverviewPage() {
                     Today Exits
                   </span>
                   <span className="text-xl font-mono font-black text-slate-800 block mt-0.5">
-                    -{footfall?.todayCountOut ?? 0}
+                    {status.footfall === 'ready' ? `-${footfall?.todayCountOut ?? 0}` : statusText(status.footfall)}
                   </span>
                 </div>
               </div>
@@ -584,13 +563,13 @@ export function AdminOverviewPage() {
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-slate-500">Current Occupancy:</span>
                   <span className="font-mono font-bold text-[#0B1220]">
-                    {footfall?.currentOccupancy ?? 0}
+                    {status.footfall === 'ready' ? footfall?.currentOccupancy ?? '—' : statusText(status.footfall)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-slate-500">Peak Today:</span>
                   <span className="font-mono font-medium text-slate-700">
-                    {footfall?.peakOccupancyToday ?? 0}
+                    {status.footfall === 'ready' ? footfall?.peakOccupancyToday ?? '—' : statusText(status.footfall)}
                   </span>
                 </div>
               </div>
@@ -599,60 +578,6 @@ export function AdminOverviewPage() {
         </div>
       </div>
 
-      {/* Failed SMS / Email Notification Deliveries (Staff Visibility) */}
-      <div className="bg-white rounded-2xl border border-[#0B1220]/15 shadow-2xs overflow-hidden">
-        <div className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-          <div>
-            <h3 className="text-base font-bold text-[#0B1220] tracking-tight">
-              Failed Notification Deliveries
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              SMS and email delivery failures requiring staff attention
-            </p>
-          </div>
-          <Badge variant={failedJobs.length > 0 ? 'destructive' : 'success'}>
-            {failedJobs.length} Failed
-          </Badge>
-        </div>
-        <div className="p-5">
-          {failedJobs.length === 0 ? (
-            <p className="text-xs text-slate-500">All scheduled SMS and email notifications are healthy.</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {failedJobs.map((job) => (
-                <div key={job.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-[#0B1220]">
-                        {job.ticketNumber || 'N/A'}
-                      </span>
-                      <Badge variant="neutral">{job.channel}</Badge>
-                      <span className="text-slate-500">{job.eventType}</span>
-                      {job.maskedRecipient && (
-                        <span className="font-mono text-slate-600">{job.maskedRecipient}</span>
-                      )}
-                    </div>
-                    <p className="text-rose-700 font-medium">
-                      {job.lastError || 'Delivery failed'} (Attempts: {job.attempts}/{job.maxAttempts})
-                    </p>
-                  </div>
-                  {job.maskedRecipient && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={retryingJobId === job.id}
-                      onClick={() => handleRetryNotificationJob(job.id)}
-                      className="text-xs shrink-0"
-                    >
-                      {retryingJobId === job.id ? 'Retrying...' : 'Retry Delivery'}
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

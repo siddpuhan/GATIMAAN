@@ -64,12 +64,15 @@ enum NotificationEventType {
   TICKET_CALLED
   TICKET_COMPLETED
   APPOINTMENT_BOOKED
+  APPOINTMENT_REMINDER
+  APPOINTMENT_RESCHEDULED
 }
 
 enum AppointmentStatus {
   BOOKED
   CHECKED_IN
   CANCELLED
+  NO_SHOW
 }
 
 enum NotificationJobStatus {
@@ -328,6 +331,7 @@ model AppointmentSlot {
   startsAt     DateTime      @map("starts_at")
   endsAt       DateTime      @map("ends_at")
   capacity     Int
+  isActive     Boolean       @default(true) @map("is_active")
   createdAt    DateTime      @default(now()) @map("created_at")
   service      Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   appointments Appointment[]

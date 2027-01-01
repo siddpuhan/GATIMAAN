@@ -10,7 +10,7 @@ import { Button } from '../components/ui/Button.js';
 import { Badge } from '../components/ui/Badge.js';
 import { LoadingState, ErrorState } from '../components/ui/FeedbackStates.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 function getRelativeTime(timestamp: string | Date | null | undefined): string {
   if (!timestamp) return 'Never';

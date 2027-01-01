@@ -6,7 +6,15 @@ import { Button } from '../ui/Button.js';
 import { AlertBanner, LoadingState, EmptyState } from '../ui/FeedbackStates.js';
 import { AppointmentSlots } from './AppointmentSlots.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
+
+// Legacy test services remain in the database to preserve their linked ticket history.
+const hiddenLegacyTestServiceIds = new Set([
+  'aaee0018-f42c-47fe-9279-c559b63dbba0',
+  '91b39595-5ae0-4c0b-96b0-19b6e5b99bc8',
+  '2d475376-929b-40be-b2c5-a9f2cdcb207e',
+  'b634498f-3578-4c09-b474-b09d0239eb22',
+]);
 
 export function ServicesManagement() {
   const { getToken } = useAuth();
@@ -46,7 +54,7 @@ export function ServicesManagement() {
       }
 
       const data: ServiceDTO[] = await res.json();
-      setServices(data);
+      setServices(data.filter((service) => !hiddenLegacyTestServiceIds.has(service.id)));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error fetching services');
     } finally {

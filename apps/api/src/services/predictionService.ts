@@ -23,7 +23,7 @@ export class PredictionService {
     const targetDayOfWeek = targetDate.getUTCDay();
 
     // 1. Fetch matching historical snapshots for (targetHour, targetDayOfWeek)
-    const matchingDaySnapshots = await prisma.footfallSnapshot.findMany({
+    const matchingDayQuery = prisma.footfallSnapshot.findMany({
       where: {
         hourOfDay: targetHour,
         dayOfWeek: targetDayOfWeek,
@@ -34,7 +34,7 @@ export class PredictionService {
     });
 
     // 2. Fetch general hour snapshots for targetHour across all days
-    const generalHourSnapshots = await prisma.footfallSnapshot.findMany({
+    const generalHourQuery = prisma.footfallSnapshot.findMany({
       where: {
         hourOfDay: targetHour,
       },
@@ -42,6 +42,8 @@ export class PredictionService {
       take: 12,
       select: { countIn: true },
     });
+
+    const [matchingDaySnapshots, generalHourSnapshots] = await Promise.all([matchingDayQuery, generalHourQuery]);
 
     // Case A: Sufficient matching day-of-week historical data (>= 3 samples)
     if (matchingDaySnapshots.length >= 3) {
@@ -185,9 +187,9 @@ export class PredictionService {
     name: string;
     code: string;
     avgDurationMinutes: number;
-  }): Promise<PredictionSummaryDTO> {
+  }, shared?: { now: Date; activeCountersCount: number; forecastedFootfall: number }): Promise<PredictionSummaryDTO> {
     const serviceId = service.id;
-    const now = new Date();
+    const now = shared?.now ?? new Date();
 
     // 1. Gather live queue state and active counters
     const [waitingCount, activeCountersCount, servingTickets, recentStats, forecastedFootfall] =
@@ -198,7 +200,7 @@ export class PredictionService {
             status: 'WAITING',
           },
         }),
-        prisma.counterSession.count({
+        shared ? Promise.resolve(shared.activeCountersCount) : prisma.counterSession.count({
           where: {
             isActive: true,
             endedAt: null,
@@ -214,7 +216,7 @@ export class PredictionService {
           },
         }),
         etaService.getRecentServiceDuration(serviceId),
-        this.predictNextHourFootfall(serviceId, now),
+        shared ? Promise.resolve(shared.forecastedFootfall) : this.predictNextHourFootfall(serviceId, now),
       ]);
 
     // 2. Compute effective duration and workloads
@@ -320,12 +322,20 @@ export class PredictionService {
       orderBy: { priority: 'asc' },
     });
 
+    if (activeServices.length === 0) return [];
+    const now = new Date();
+    // These values are centre-wide, so calculate them once per request.
+    const [activeCountersCount, forecastedFootfall] = await Promise.all([
+      prisma.counterSession.count({ where: { isActive: true, endedAt: null } }),
+      this.predictNextHourFootfall(undefined, now),
+    ]);
+    const shared = { now, activeCountersCount, forecastedFootfall };
     const predictions: PredictionSummaryDTO[] = [];
-    for (const service of activeServices) {
-      const pred = await this.computeServicePrediction(service);
-      predictions.push(pred);
+    // Limit concurrency to protect the database pool while avoiding a serial request per service.
+    for (let index = 0; index < activeServices.length; index += 3) {
+      const batch = activeServices.slice(index, index + 3);
+      predictions.push(...await Promise.all(batch.map((service) => this.computeServicePrediction(service, shared))));
     }
-
     return predictions;
   }
 

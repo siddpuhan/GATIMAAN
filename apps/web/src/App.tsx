@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { UserRole } from '@gatimaan/shared';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.js';
 import { CitizenHeader } from './components/citizen/CitizenHeader.js';
 import { CitizenFooter } from './components/citizen/CitizenFooter.js';
-import { LandingPage } from './pages/LandingPage.js';
-import { CitizenServicesPage } from './pages/CitizenServicesPage.js';
-import { TicketTrackingPage } from './pages/TicketTrackingPage.js';
-import { SignInPage } from './pages/SignInPage.js';
-import { SignUpPage } from './pages/SignUpPage.js';
-import { AdminShellPage } from './pages/AdminShellPage.js';
+import { LandingPage } from './screens/LandingPage.js';
+import { CitizenServicesPage } from './screens/CitizenServicesPage.js';
+import { TicketTrackingPage } from './screens/TicketTrackingPage.js';
+import { SignInPage } from './screens/SignInPage.js';
+import { SignUpPage } from './screens/SignUpPage.js';
+import { FirePreviewPage } from './screens/FirePreviewPage.js';
+const AdminShellPage = lazy(() => import('./screens/AdminShellPage.js').then((module) => ({ default: module.AdminShellPage }))); 
 import { getActiveTicketId } from './lib/ticketStorage.js';
 import { LanguageSwitcher } from './components/citizen/LanguageSwitcher.js';
 import { useLanguage } from './i18n/index.js';
@@ -52,7 +53,7 @@ function CitizenLayout({
 
   return (
     <div
-      className={`min-h-screen bg-[#D6CCC2] flex flex-col font-sans text-slate-900 antialiased ${fontScaleClass} ${
+      className={`citizen-shell min-h-screen flex flex-col font-sans text-slate-900 antialiased ${fontScaleClass} ${
         highContrast ? 'theme-high-contrast' : ''
       }`}
     >
@@ -64,30 +65,7 @@ function CitizenLayout({
         {t('common.skipToMain')}
       </a>
 
-      {/* 2. Top Government of Madhya Pradesh Identity Strip */}
-      <div className="bg-slate-900 text-slate-100 text-xs py-2 px-4 sm:px-6 lg:px-8 xl:px-10 border-b border-slate-800">
-        <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-3">
-            {/* State Emblem Slot */}
-            <div
-              className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-slate-300 shrink-0"
-              title={t('common.emblemAria')}
-              aria-label={t('common.emblemAria')}
-            >
-              <span className="font-serif">🏛️</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-slate-100 text-[11px] sm:text-xs">
-                {t('common.stateGov')}
-              </span>
-              <span className="text-[10px] text-slate-400">
-                {t('common.deptName')}
-              </span>
-            </div>
-          </div>
-
-          {/* Accessibility Controls & Language */}
-          <div className="flex items-center gap-3 self-end sm:self-auto text-slate-300 text-[11px]">
+      <CitizenHeader>
             {/* Font Size Scaling */}
             <div
               className="flex items-center bg-slate-800 border border-slate-700 rounded-md p-0.5"
@@ -144,18 +122,7 @@ function CitizenLayout({
 
             <span className="text-slate-600 hidden md:inline">|</span>
             <LanguageSwitcher variant="strip" />
-          </div>
-        </div>
-      </div>
-
-      {/* Tricolor Accent Line */}
-      <div
-        className="h-[2.5px] w-full bg-gradient-to-r from-amber-600 via-slate-200 to-emerald-700 shrink-0"
-        aria-hidden="true"
-      />
-
-      {/* 3. Citizen navigation header */}
-      <CitizenHeader />
+      </CitizenHeader>
 
       {/* 4. Main Landmark Content Area */}
       <main
@@ -203,12 +170,15 @@ export function App() {
         <Route path="/sign-up/*" element={<SignUpPage />} />
       </Route>
 
+      {/* Standalone fire shader preview (before footer integration) */}
+      <Route path="/fire-preview" element={<FirePreviewPage />} />
+
       {/* 2. Admin / Operator Portal Shell with persistent sidebar & nested routes (NO CitizenLayout or CitizenHeader) */}
       <Route
         path="/admin/*"
         element={
           <ProtectedRoute allowedRoles={[UserRole.ADMIN, UserRole.OPERATOR]}>
-            <AdminShellPage />
+            <Suspense fallback={<div role="status">Loading admin portal...</div>}><AdminShellPage /></Suspense>
           </ProtectedRoute>
         }
       />

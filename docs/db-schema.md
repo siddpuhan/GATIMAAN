@@ -307,6 +307,8 @@ The `services` table also has nullable `required_documents`, `visit_location`, a
 
 `appointment_slots` stores a service, start and end timestamps, and capacity. `appointments` links a citizen to a slot, with BOOKED, CHECKED_IN, and CANCELLED states and an optional unique queue ticket. Booking locks the slot row before counting reservations; check-in locks the appointment and creates its ticket in one transaction. Booking confirmation email jobs are saved with the booking.
 
+Appointment slots have an `is_active` flag. Appointments can also be `NO_SHOW`. Confirmation, reschedule, and reminder email jobs are saved with the booking change; reminders are due 24 hours before the slot if booked earlier. Pending jobs for an old appointment time are invalidated on cancellation or rescheduling.
+
 Ticket issuance, calling, and completion create their notification jobs in the same database transaction as the ticket change. `SENT` means the external provider accepted the request; it does not prove delivery to the recipient. If an external provider accepts a message but the response is lost, a retry may duplicate delivery unless that provider supports idempotency for the request.
 
 > Note: `tickets` also stores optional `contact_phone` and `contact_email` columns for per-ticket notification delivery.

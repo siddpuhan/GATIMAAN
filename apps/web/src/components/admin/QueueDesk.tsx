@@ -22,7 +22,7 @@ import { Button } from '../ui/Button.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/Card.js';
 import { LoadingState } from '../ui/FeedbackStates.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 const STORAGE_COUNTER_KEY = 'gatimaan_admin_desk_counter_id';
 const STORAGE_SERVICE_KEY = 'gatimaan_admin_desk_service_id';
 const STORAGE_TICKET_KEY = 'gatimaan_admin_desk_active_ticket_id';

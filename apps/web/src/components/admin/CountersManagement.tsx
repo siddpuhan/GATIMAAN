@@ -10,7 +10,7 @@ import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { AlertBanner, LoadingState, EmptyState } from '../ui/FeedbackStates.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 export function CountersManagement() {
   const { getToken } = useAuth();

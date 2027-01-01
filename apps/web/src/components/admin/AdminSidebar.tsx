@@ -24,29 +24,29 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
-      { name: 'Overview', path: '/admin', icon: '📊', exact: true },
-      { name: 'Queue Desk', path: '/admin/queue', icon: '🪑' },
+      { name: 'Overview', path: '/admin', icon: '◫', exact: true },
+      { name: 'Queue Desk', path: '/admin/queue', icon: '▤' },
     ],
   },
   {
     groupName: 'CONFIGURE',
     items: [
-      { name: 'Services', path: '/admin/services', icon: '📋' },
-      { name: 'Counters & Desks', path: '/admin/counters', icon: '🏢' },
+      { name: 'Services', path: '/admin/services', icon: '▧' },
+      { name: 'Counters & Desks', path: '/admin/counters', icon: '▥' },
     ],
   },
   {
     groupName: 'INSIGHT',
     items: [
-      { name: 'Footfall', path: '/admin/footfall', icon: '👥' },
-      { name: 'Analytics', path: '/admin/analytics', icon: '📈' },
-      { name: 'Predictions', path: '/admin/predictions', icon: '🔮' },
+      { name: 'Footfall', path: '/admin/footfall', icon: '◉' },
+      { name: 'Analytics', path: '/admin/analytics', icon: '↗' },
+      { name: 'Predictions', path: '/admin/predictions', icon: '✳' },
     ],
   },
   {
     groupName: 'SYSTEM',
     items: [
-      { name: 'Settings', path: '/admin/settings', icon: '⚙️' },
+      { name: 'Settings', path: '/admin/settings', icon: '⚙' },
     ],
   },
 ];
@@ -55,7 +55,7 @@ const OPERATOR_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
-      { name: 'Queue Desk', path: '/admin/queue', icon: '🪑' },
+      { name: 'Queue Desk', path: '/admin/queue', icon: '▤' },
     ],
   },
 ];
@@ -85,7 +85,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:sticky lg:top-[57px] lg:h-[calc(100vh-57px)] lg:shrink-0 lg:z-20 ${
+        className={`admin-sidebar fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:sticky lg:top-[57px] lg:h-[calc(100vh-57px)] lg:shrink-0 lg:z-20 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

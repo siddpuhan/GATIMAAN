@@ -1,4 +1,4 @@
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import express, { Request, Response } from 'express';
 import request from 'supertest';
@@ -142,6 +142,27 @@ describe('Pure TypeScript Prediction Engine & API Integration Tests', () => {
       assert.ok(!Number.isNaN(forecast));
       assert.ok(forecast >= 0);
     });
+  });
+
+  it('shares centre-wide forecast and counter data across overview predictions', async () => {
+    const forecast = mock.method(predictionService, 'predictNextHourFootfall');
+    const compute = mock.method(predictionService, 'computeServicePrediction');
+    try {
+      const results = await predictionService.getLatestPredictions();
+      assert.ok(results.length > 0);
+      assert.equal(forecast.mock.callCount(), 1);
+      assert.equal(compute.mock.callCount(), results.length);
+      const shared = compute.mock.calls[0].arguments[1];
+      assert.ok(shared);
+      for (const call of compute.mock.calls) assert.equal(call.arguments[1], shared);
+      for (const result of results) {
+        assert.equal(result.activeCountersCount, shared.activeCountersCount);
+        assert.equal(result.forecastedFootfallNextHour, shared.forecastedFootfall);
+      }
+    } finally {
+      forecast.mock.restore();
+      compute.mock.restore();
+    }
   });
 
   describe('Prediction REST API & RBAC Integration Tests', () => {

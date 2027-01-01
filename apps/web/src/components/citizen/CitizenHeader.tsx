@@ -1,212 +1,245 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { SignedIn, SignedOut, UserButton } from '@clerk/clerk-react';
-import { getActiveTicketId } from '../../lib/ticketStorage.js';
+import { SignedIn, SignedOut, UserButton, useAuth } from '@clerk/clerk-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { getActiveTicketId, isActiveStatus } from '../../lib/ticketStorage.js';
 import { NotificationCenter } from './NotificationCenter.js';
+import { LanguageSwitcher } from './LanguageSwitcher.js';
 import { useLanguage } from '../../i18n/index.js';
 
-/**
- * GATIMAAN Citizen Header.
- *
- * Information architecture (Citizen-First):
- *   [Brand Mark + Wordmark] · Home · Services · [My Active Token] · [User Control / Notifications]
- *
- * Note: Administrative entry points are strictly isolated to the protected /admin
- * URL and never displayed in citizen navigation.
- */
-export function CitizenHeader() {
-  const location = useLocation();
-  const { t } = useLanguage();
-  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+export function CitizenHeader({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const { language, t } = useLanguage();
+  const { isSignedIn, getToken } = useAuth();
+  const hi = language === 'hi';
+  const reduced = useReducedMotion();
+
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 800px)');
+    const sync = () => setMobile(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+
+  const [floating, setFloating] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [ticket, setTicket] = useState<{ id: string; number: string } | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setActiveTicketId(getActiveTicketId());
-    setMobileMenuOpen(false);
-  }, [location]);
+    const sync = () => setFloating(window.scrollY > 60);
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+    return () => window.removeEventListener('scroll', sync);
+  }, []);
 
-  const isActivePath = (path: string) => location.pathname === path;
-  const isAdminRoute = location.pathname.startsWith('/admin');
+  useEffect(() => {
+    setOpen(false);
+    const controller = new AbortController();
+    let revision = 0;
 
-  const linkBase = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer';
-  const linkIdle = `${linkBase} text-slate-700 hover:text-slate-950 hover:bg-slate-100/70`;
-  const linkActive = `${linkBase} text-slate-950 font-bold bg-slate-100 shadow-2xs`;
+    async function sync() {
+      const version = ++revision;
+      const id = getActiveTicketId();
+      setTicket(null);
+      if (!id || !isSignedIn) return;
+      try {
+        const token = await getToken();
+        if (!token || controller.signal.aborted) return;
+        const base = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
+        const response = await fetch(base + '/api/tickets/' + encodeURIComponent(id), {
+          headers: { Authorization: 'Bearer ' + token },
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted && version === revision && isActiveStatus(data.status)) {
+          setTicket({ id, number: data.ticketNumber });
+        }
+      } catch {
+        /* My Token remains available during network interruptions. */
+      }
+    }
 
-  const desktopLinks = [
-    { to: '/', label: t('common.home') },
-    { to: '/services', label: t('common.services') },
+    void sync();
+    window.addEventListener('gatimaan-ticket-change', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      controller.abort();
+      window.removeEventListener('gatimaan-ticket-change', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [pathname, isSignedIn, getToken]);
+
+  useEffect(() => {
+    if (!open || !sheet.current) return;
+    const panel = sheet.current;
+    const controls = () =>
+      Array.from(
+        panel.querySelectorAll<HTMLElement>('a[href],button,summary,[tabindex="0"]')
+      ).filter((el) => el.getClientRects().length && !el.hasAttribute('disabled'));
+
+    controls()[0]?.focus();
+
+    function key(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = controls();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+
+    const outside = (event: PointerEvent) => {
+      if (!panel.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const desktop = window.matchMedia('(min-width: 801px)');
+    const resize = () => {
+      if (desktop.matches) setOpen(false);
+    };
+
+    desktop.addEventListener('change', resize);
+    document.addEventListener('keydown', key);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      desktop.removeEventListener('change', resize);
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [open]);
+
+  const tokenHref = ticket ? '/ticket/' + ticket.id : '/dashboard';
+  const links = [
+    { to: '/', label: t('common.home'), active: pathname === '/' },
+    { to: '/services', label: t('common.services'), active: pathname === '/services' },
+    {
+      to: tokenHref,
+      label: hi ? 'मेरा टोकन' : 'My Token',
+      active: /^\/(tickets?|dashboard|track)(\/|$)/.test(pathname),
+      token: true,
+    },
   ];
 
-  return (
-    <header className="bg-white border-b border-[#C5B9AC]/70 py-3 sm:py-3.5 px-4 sm:px-6 lg:px-8 xl:px-10 shadow-2xs sticky top-0 z-40">
-      <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3 h-10 sm:h-11">
-        <div className="flex items-center gap-4 sm:gap-8 min-w-0">
-          {/* Mobile hamburger disclosure */}
-          {!isAdminRoute && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((open) => !open)}
-              className="md:hidden p-2 -ml-1 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-slate-900 cursor-pointer"
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="citizen-mobile-nav"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-          )}
+  function navigation(isMobileMenu = false) {
+    return links.map((link) => (
+      <Link
+        key={link.label}
+        to={link.to}
+        aria-current={link.active ? 'page' : undefined}
+        onClick={() => setOpen(false)}
+      >
+        {link.active && !isMobileMenu && (
+          <motion.i
+            className="nav-selection"
+            layoutId="public-nav-selection"
+            transition={{ type: 'spring', duration: reduced ? 0 : 0.35, bounce: 0.15 }}
+          />
+        )}
+        <span>{link.label}</span>
+      </Link>
+    ));
+  }
 
-          {/* Redesigned Civic-Tech Brand Mark & Wordmark */}
-          <Link
-            to="/"
-            className="flex items-center gap-3 text-slate-900 hover:opacity-95 transition group shrink-0"
-            aria-label="GATIMAAN Home"
-          >
-            {/* Dynamic Civic Queue Logo Mark */}
-            <div className="w-9 h-9 rounded-xl bg-[#0B1730] flex items-center justify-center shadow-xs group-hover:bg-[#162544] transition-colors shrink-0">
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 32 32"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="transition-transform group-hover:scale-105"
-                aria-hidden="true"
-              >
-                {/* Outer queue track forming stylized G */}
-                <path
-                  d="M23 10.5C21.2 8.3 18.5 7 15.5 7C9.7 7 5 11.7 5 17.5C5 23.3 9.7 28 15.5 28C20.8 28 25.1 24.1 25.8 19H15.5"
-                  stroke="white"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {/* Active citizen dispatch node */}
-                <circle cx="24.5" cy="9.5" r="2.8" fill="#0E8F6E" />
-              </svg>
-            </div>
-
-            {/* Wordmark & Subtitle */}
-            <div className="flex flex-col min-w-0">
-              <span className="text-base sm:text-lg font-black tracking-tight text-slate-950 leading-none">
-                GATIMAAN
-              </span>
-              <span className="text-[9.5px] sm:text-[10px] text-slate-500 font-semibold tracking-wider uppercase mt-1 leading-none hidden sm:block">
-                {t('common.brandSubtitle')}
-              </span>
-            </div>
-          </Link>
-
-          {/* Desktop navigation — Citizen IA: Home · Services · My Active Token */}
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-2">
-            {desktopLinks.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={isActivePath(item.to) ? 'page' : undefined}
-                className={isActivePath(item.to) ? linkActive : linkIdle}
-              >
-                {item.label}
-              </Link>
-            ))}
-
-            {/* My Active Token navigation */}
-            {activeTicketId ? (
-              <Link
-                to={`/ticket/${activeTicketId}`}
-                aria-current={location.pathname.startsWith('/ticket') ? 'page' : undefined}
-                className="ml-1 px-3 py-1.5 bg-emerald-50 text-emerald-900 rounded-lg border border-emerald-300/80 hover:bg-emerald-100 transition inline-flex items-center gap-2 text-xs font-bold shadow-2xs"
-              >
-                <LiveDot />
-                <span>{t('common.myActiveToken')}</span>
-              </Link>
-            ) : (
-              <Link
-                to="/services"
-                aria-current={location.pathname.startsWith('/ticket') ? 'page' : undefined}
-                className={location.pathname.startsWith('/ticket') ? linkActive : linkIdle}
-              >
-                {t('common.myActiveToken')}
-              </Link>
-            )}
-          </nav>
-        </div>
-
-        {/* User control & Notifications */}
-        <div className="flex items-center gap-3 shrink-0">
-          <SignedIn>
-            <NotificationCenter />
-            <UserButton afterSignOutUrl="/" />
-          </SignedIn>
-          <SignedOut>
-            <Link
-              to="/sign-in"
-              className="px-3.5 py-1.5 bg-[#0B1730] hover:bg-[#162544] text-white rounded-lg text-xs font-semibold transition shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#0B1730] focus-visible:ring-offset-2"
-            >
-              {t('common.signIn')}
-            </Link>
-          </SignedOut>
-        </div>
-      </div>
-
-      {/* Mobile navigation panel (Citizen-only) */}
-      {mobileMenuOpen && (
-        <nav
-          id="citizen-mobile-nav"
-          aria-label="Primary mobile"
-          className="md:hidden pt-3 pb-2 px-2 mt-3 border-t border-slate-100 space-y-1 text-sm font-semibold animate-fade-in"
-        >
-          {desktopLinks.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => setMobileMenuOpen(false)}
-              aria-current={isActivePath(item.to) ? 'page' : undefined}
-              className={`block px-3 py-2 rounded-lg transition ${
-                isActivePath(item.to)
-                  ? 'bg-slate-100 text-slate-950 font-bold'
-                  : 'text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
-
-          {/* Mobile My Active Token link */}
-          <Link
-            to={activeTicketId ? `/ticket/${activeTicketId}` : '/services'}
-            onClick={() => setMobileMenuOpen(false)}
-            className={`block px-3 py-2 rounded-lg font-bold transition ${
-              activeTicketId
-                ? 'bg-[#0B1730] text-white mt-2'
-                : 'text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              {activeTicketId && <LiveDot onDark />}
-              {t('common.myActiveToken')}
-            </span>
-          </Link>
-        </nav>
-      )}
-    </header>
+  const accounts = (
+    <>
+      <LanguageSwitcher variant="strip" className="public-lang-toggle" />
+      <details>
+        <summary aria-label={hi ? 'प्रदर्शन विकल्प' : 'Display settings'}>Aa</summary>
+        <div className="public-settings">{children}</div>
+      </details>
+      <SignedIn>
+        <NotificationCenter />
+        <UserButton afterSignOutUrl="/" />
+      </SignedIn>
+      <SignedOut>
+        <Link to="/sign-in" className="public-signin" onClick={() => setOpen(false)}>
+          {t('common.signIn')}
+        </Link>
+      </SignedOut>
+    </>
   );
-}
 
-/** Small pulsing availability dot used on the Active Token badge. */
-function LiveDot({ onDark = false }: { onDark?: boolean }) {
   return (
-    <span
-      className={`w-2 h-2 rounded-full ${onDark ? 'bg-emerald-400' : 'bg-emerald-600'} animate-citizen-pulse`}
-      aria-hidden="true"
-    />
+    <div className="public-nav-space">
+      <motion.header
+        className="public-nav"
+        data-floating={floating}
+        initial={reduced ? false : { y: -85, opacity: 0.9 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ type: 'spring', duration: reduced ? 0 : 0.5, bounce: 0.12 }}
+      >
+        <Link to="/" className="public-brand" aria-label="Gatimaan Home">
+          <span>
+            Gatimaan<small>{t('common.brandSubtitle')}</small>
+          </span>
+        </Link>
+
+        <nav className="public-links" aria-label="Primary">
+          {navigation()}
+        </nav>
+
+        {!mobile && <div className="public-account">{accounts}</div>}
+
+        <Link className="orange-token-cta" to="/services">
+          {hi ? 'टोकन लें' : 'Get token'}
+        </Link>
+
+        <button
+          ref={trigger}
+          type="button"
+          className="sheet-toggle"
+          aria-expanded={open}
+          aria-controls="public-sheet"
+          aria-label={hi ? 'मेन्यू' : 'Menu'}
+          onClick={() => setOpen(!open)}
+        >
+          ☰
+        </button>
+
+        {open && (
+          <div
+            id="public-sheet"
+            ref={sheet}
+            className="public-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={hi ? 'मेन्यू' : 'Navigation menu'}
+          >
+            <div className="sheet-top">
+              <span>{hi ? 'मेन्यू' : 'Navigation'}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  trigger.current?.focus();
+                }}
+                aria-label={hi ? 'मेन्यू बंद करें' : 'Close menu'}
+              >
+                {hi ? 'बंद करें' : 'Close'} ×
+              </button>
+            </div>
+            <nav aria-label="Mobile">{navigation(true)}</nav>
+            <div className="sheet-account">{accounts}</div>
+          </div>
+        )}
+      </motion.header>
+    </div>
   );
 }

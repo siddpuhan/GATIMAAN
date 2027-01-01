@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { prisma } from '../db/client.js';
 import { appointmentService } from '../services/appointmentService.js';
 import { notificationDeliveryService } from '../services/notificationDeliveryService.js';
+import request from 'supertest';
+import { createApp } from '../app.js';
 
 describe('Appointment booking and check-in', () => {
   const run = `${process.pid}${Date.now()}`;
@@ -42,7 +44,7 @@ describe('Appointment booking and check-in', () => {
     bookedId = successful[0].value.id;
     owner = (await prisma.appointment.findUniqueOrThrow({ where: { id: bookedId } })).userId;
     assert.equal((await appointmentService.listSlots(serviceId))[0].available, 0);
-    assert.equal(await prisma.notificationJob.count({ where: { idempotencyKey: `appointment:${bookedId}:booked:email` } }), 1);
+    assert.equal(await prisma.notificationJob.count({ where: { idempotencyKey: { startsWith: `appointment:${bookedId}:APPOINTMENT_BOOKED:` } } }), 1);
   });
 
   it('rejects overlapping slots for the same service', async () => {
@@ -67,5 +69,51 @@ describe('Appointment booking and check-in', () => {
     await assert.rejects(() => appointmentService.cancel(booking.id, userB));
     await appointmentService.cancel(booking.id, userA);
     assert.equal((await appointmentService.listSlots(serviceId)).find((s) => s.id === slot.id)?.available, 1);
+  });
+
+  it('reschedules safely and invalidates the previous reminder', async () => {
+    const oldSlot = await appointmentService.createSlot({ serviceId, startsAt: new Date(Date.now() + 2 * 86400_000).toISOString(), endsAt: new Date(Date.now() + 2 * 86400_000 + 1800_000).toISOString(), capacity: 1 });
+    const newSlot = await appointmentService.createSlot({ serviceId, startsAt: new Date(Date.now() + 3 * 86400_000).toISOString(), endsAt: new Date(Date.now() + 3 * 86400_000 + 1800_000).toISOString(), capacity: 1 });
+    const booking = await appointmentService.book(oldSlot.id, userA);
+    await assert.rejects(() => appointmentService.reschedule(booking.id, newSlot.id, userB));
+    const updated = await appointmentService.reschedule(booking.id, newSlot.id, userA);
+    assert.equal(updated.slotId, newSlot.id);
+    assert.equal((await appointmentService.listSlots(serviceId)).find((s) => s.id === oldSlot.id)?.available, 1);
+    const reminders = await prisma.notificationJob.findMany({ where: { idempotencyKey: { startsWith: `appointment:${booking.id}:reminder:` } } });
+    assert.equal(reminders.length, 2);
+    assert.equal(reminders.find((j) => j.idempotencyKey.includes(oldSlot.id))?.status, 'FAILED');
+    assert.equal(reminders.find((j) => j.idempotencyKey.includes(newSlot.id))?.status, 'PENDING');
+    await appointmentService.cancel(booking.id, userA);
+    assert.equal((await prisma.notificationJob.findFirstOrThrow({ where: { idempotencyKey: { contains: `reminder:${newSlot.id}` } } })).status, 'FAILED');
+  });
+
+  it('enforces capacity and closed slots and marks missed appointments after the grace period', async () => {
+    const slot = await appointmentService.createSlot({ serviceId, startsAt: new Date(Date.now() + 4 * 86400_000).toISOString(), endsAt: new Date(Date.now() + 4 * 86400_000 + 1800_000).toISOString(), capacity: 1 });
+    const booking = await appointmentService.book(slot.id, userA);
+    await assert.rejects(() => appointmentService.updateSlot(slot.id, { capacity: 0 }));
+    await appointmentService.updateSlot(slot.id, { isActive: false });
+    await assert.rejects(() => appointmentService.book(slot.id, userB));
+    assert.equal(await appointmentService.markExpiredNoShows(new Date(new Date(slot.endsAt).getTime() + 16 * 60_000), booking.id), 1);
+    assert.equal((await prisma.appointment.findUniqueOrThrow({ where: { id: booking.id } })).status, 'NO_SHOW');
+    await assert.rejects(() => appointmentService.checkIn(booking.id, userA));
+  });
+
+  it('does not overbook when two appointments move to the same last place', async () => {
+    const create = async (day: number) => appointmentService.createSlot({ serviceId, startsAt: new Date(Date.now() + day * 86400_000).toISOString(), endsAt: new Date(Date.now() + day * 86400_000 + 1800_000).toISOString(), capacity: 1 });
+    const first = await create(5);
+    const second = await create(6);
+    const target = await create(7);
+    const a = await appointmentService.book(first.id, userA);
+    const b = await appointmentService.book(second.id, userB);
+    const results = await Promise.allSettled([appointmentService.reschedule(a.id, target.id, userA), appointmentService.reschedule(b.id, target.id, userB)]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(await prisma.appointment.count({ where: { slotId: target.id, status: 'BOOKED' } }), 1);
+  });
+
+  it('rejects unauthenticated slot management and rescheduling requests', async () => {
+    const app = createApp();
+    await request(app).get(`/api/admin/appointment-slots?serviceId=${serviceId}`).expect(401);
+    await request(app).patch(`/api/appointment-slots/${slotId}`).send({ isActive: false }).expect(401);
+    await request(app).post(`/api/appointments/${bookedId}/reschedule`).send({ slotId }).expect(401);
   });
 });

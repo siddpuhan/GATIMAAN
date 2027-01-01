@@ -150,6 +150,18 @@ export class NotificationDeliveryService {
       return null;
     }
 
+    if ([NotificationEventType.APPOINTMENT_REMINDER, NotificationEventType.APPOINTMENT_BOOKED, NotificationEventType.APPOINTMENT_RESCHEDULED].includes(job.eventType as NotificationEventType)) {
+      const parts = job.idempotencyKey.split(':');
+      const appointment = parts.length === 5 && parts[0] === 'appointment'
+        ? await prisma.appointment.findUnique({ where: { id: parts[1] }, include: { slot: true } }) : null;
+      // Legacy confirmation jobs have no slot ID; retain their existing behavior.
+      if ((job.eventType === NotificationEventType.APPOINTMENT_REMINDER || parts.length === 5) && (!appointment || appointment.status !== 'BOOKED' || appointment.slotId !== parts[3] || (job.eventType === NotificationEventType.APPOINTMENT_REMINDER && appointment.slot.startsAt <= now))) {
+        const cancelled = await prisma.notificationJob.update({ where: { id: job.id }, data: { status: NotificationJobStatus.FAILED, lastError: 'Notification no longer applies to this appointment' },
+          include: { ticket: { select: { ticketNumber: true, service: { select: { name: true } } } } } });
+        return this.toDTO(cancelled);
+      }
+    }
+
     if (!job.recipient) {
       const failed = await prisma.notificationJob.update({
         where: { id: job.id },

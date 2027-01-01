@@ -62,7 +62,7 @@ GATIMAAN enforces a clear, role-aware operational model across all endpoints and
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend (`@gatimaan/web`)** | React 19, TypeScript, Vite, TailwindCSS v4, Lucide Icons, Clerk React |
+| **Frontend (`@gatimaan/web`)** | Next.js, React 19, TypeScript, TailwindCSS v4, Lucide Icons, Clerk React |
 | **Backend (`@gatimaan/api`)** | Node.js, Express, Socket.IO, Prisma ORM, PostgreSQL (Supabase), Clerk SDK |
 | **Shared (`@gatimaan/shared`)** | TypeScript DTOs, Enums, State Transition Validators |
 | **Tooling & Quality** | npm Workspaces, ESLint 9, Prettier, Node Test Runner / TSX |
@@ -74,7 +74,7 @@ GATIMAAN enforces a clear, role-aware operational model across all endpoints and
 ```text
 GATIMAAN/
 ├── apps/
-│   ├── web/                     # Frontend SPA (React + Vite + TailwindCSS)
+│   ├── web/                     # Frontend SPA (Next.js + React + TailwindCSS)
 │   │   ├── src/
 │   │   │   ├── components/      # UI tokens (Button, Badge, Card, Modals), admin & customer components
 │   │   │   ├── pages/           # Landing, Citizen Services, Dashboard, Admin Cockpit, etc.
@@ -138,10 +138,10 @@ CLERK_SECRET_KEY=sk_test_your_clerk_secret_key
 
 #### Frontend (`apps/web/.env`):
 ```env
-VITE_API_BASE_URL=http://localhost:8000
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 
 # Clerk Frontend Authentication
-VITE_CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_publishable_key
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_publishable_key
 ```
 
 ### 4. Database Setup
@@ -157,7 +157,7 @@ cd apps/api && npx prisma migrate dev && cd ../..
 
 ### 5. Running the Application
 
-To start both the Backend API server and Frontend Vite development server concurrently:
+To start both the Backend API server and Frontend Next.js development server concurrently:
 
 ```bash
 npm run dev
@@ -192,8 +192,8 @@ Run the project quality verification commands:
 | `CLERK_SECRET_KEY` | Backend (`@gatimaan/api`) | Server-side Clerk secret for JWT verification & RBAC | `sk_live_...` |
 | `CORS_ORIGIN` | Backend (`@gatimaan/api`) | Production domain allowed to communicate with the API | `https://gatimaan.gov.in` |
 | `PORT` | Backend (`@gatimaan/api`) | Server listening port | `8000` |
-| `VITE_API_BASE_URL` | Frontend (`@gatimaan/web`) | Base URL for REST endpoints and Socket.IO connection | `https://api.gatimaan.gov.in` |
-| `VITE_CLERK_PUBLISHABLE_KEY` | Frontend (`@gatimaan/web`) | Client-side Clerk publishable key | `pk_live_...` |
+| `NEXT_PUBLIC_API_BASE_URL` | Frontend (`@gatimaan/web`) | Base URL for REST endpoints and Socket.IO connection | `https://api.gatimaan.gov.in` |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Frontend (`@gatimaan/web`) | Client-side Clerk publishable key | `pk_live_...` |
 
 ### 2. Frontend Hosting (Vercel, Netlify, Render Static)
 - **Root Directory:** `apps/web` (or workspace root with `-w @gatimaan/web`)
@@ -216,7 +216,7 @@ Run the project quality verification commands:
 - [ ] Clerk production instance configured with User Roles (`ADMIN`, `OPERATOR`, `CUSTOMER`).
 - [ ] Backend environment variables configured (`CLERK_SECRET_KEY`, `CORS_ORIGIN`, `PORT`).
 - [ ] Backend deployed and verified healthy via `GET /health`.
-- [ ] Frontend environment variables configured (`VITE_API_BASE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`).
+- [ ] Frontend environment variables configured (`NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`).
 - [ ] Frontend production build compiled and deployed with SPA redirect rules.
 - [ ] End-to-end smoke test executed: Token creation $\rightarrow$ Live tracking $\rightarrow$ Admin Call Next $\rightarrow$ Service completion.
 - [ ] SSL/TLS certificates active on both frontend and API domains.
@@ -243,7 +243,7 @@ Run the project quality verification commands:
 | :--- | :--- | :--- |
 | **API returning 500 error** | Database connection failure or missing `DATABASE_URL` | Inspect server logs for `[API Error]`; verify database status on cloud provider. |
 | **Admin pages redirect to /sign-in** | Expired or invalid Clerk session token | Sign in with an authorized user containing `ADMIN` role in `publicMetadata`. |
-| **Real-time queue not updating** | Socket.IO connection failed or CORS mismatch | Verify `VITE_API_BASE_URL` on web and `CORS_ORIGIN` on API match deployed hostnames. |
+| **Real-time queue not updating** | Socket.IO connection failed or CORS mismatch | Verify `NEXT_PUBLIC_API_BASE_URL` on web and `CORS_ORIGIN` on API match deployed hostnames. |
 | **404 on page refresh in production** | Static host missing SPA rewrite rule | Ensure `_redirects` or `vercel.json` is deployed in public build assets. |
 
 ---

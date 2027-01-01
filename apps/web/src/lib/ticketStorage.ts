@@ -19,6 +19,7 @@ export function getActiveTicketId(): string | null {
 export function setActiveTicketId(ticketId: string): void {
   try {
     localStorage.setItem(ACTIVE_TICKET_KEY, ticketId);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gatimaan-ticket-change'));
   } catch {
     // Ignore storage quota errors in private browsing modes
   }
@@ -30,6 +31,7 @@ export function setActiveTicketId(ticketId: string): void {
 export function clearActiveTicketId(): void {
   try {
     localStorage.removeItem(ACTIVE_TICKET_KEY);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('gatimaan-ticket-change'));
   } catch {
     // Ignore
   }

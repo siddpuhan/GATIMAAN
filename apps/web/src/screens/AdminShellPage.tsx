@@ -1,18 +1,18 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { useUser } from '@clerk/clerk-react';
 import { UserRole } from '@gatimaan/shared';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute.js';
 import { AdminSidebar } from '../components/admin/AdminSidebar.js';
 import { AdminTopHeader } from '../components/admin/AdminTopHeader.js';
-import { AdminOverviewPage } from './AdminOverviewPage.js';
-import { QueueDesk } from '../components/admin/QueueDesk.js';
-import { ServicesManagement } from '../components/admin/ServicesManagement.js';
-import { CountersManagement } from '../components/admin/CountersManagement.js';
-import { FootfallIntelligencePage } from './FootfallIntelligencePage.js';
-import { AdminAnalyticsPage } from './AdminAnalyticsPage.js';
-import { AdminPredictionsPage } from './AdminPredictionsPage.js';
-import { AdminPlaceholderPage } from './AdminPlaceholderPage.js';
+const AdminOverviewPage = lazy(() => import('./AdminOverviewPage.js').then((module) => ({ default: module.AdminOverviewPage })));
+const QueueDesk = lazy(() => import('../components/admin/QueueDesk.js').then((module) => ({ default: module.QueueDesk })));
+const ServicesManagement = lazy(() => import('../components/admin/ServicesManagement.js').then((module) => ({ default: module.ServicesManagement })));
+const CountersManagement = lazy(() => import('../components/admin/CountersManagement.js').then((module) => ({ default: module.CountersManagement })));
+const FootfallIntelligencePage = lazy(() => import('./FootfallIntelligencePage.js').then((module) => ({ default: module.FootfallIntelligencePage })));
+const AdminAnalyticsPage = lazy(() => import('./AdminAnalyticsPage.js').then((module) => ({ default: module.AdminAnalyticsPage })));
+const AdminPredictionsPage = lazy(() => import('./AdminPredictionsPage.js').then((module) => ({ default: module.AdminPredictionsPage })));
+const AdminPlaceholderPage = lazy(() => import('./AdminPlaceholderPage.js').then((module) => ({ default: module.AdminPlaceholderPage })));
 
 interface RouteMeta {
   title: string;
@@ -74,7 +74,7 @@ export function AdminShellPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-[#D6CCC2] font-sans antialiased text-slate-900">
+    <div className="admin-workspace min-h-screen w-full flex flex-col font-sans antialiased text-slate-900">
       {/* Admin Top Header */}
       <AdminTopHeader
         title={currentMeta.title}
@@ -91,9 +91,10 @@ export function AdminShellPage() {
         />
 
         {/* Main Admin Content Column */}
-        <div className="flex-1 flex flex-col min-w-0 bg-[#D6CCC2]/40">
+        <div className="admin-content flex-1 flex flex-col min-w-0">
           {/* Routed Subpage Content */}
-          <main id="admin-main-content" className="flex-1 p-4 sm:p-6 lg:p-8 focus:outline-none">
+          <main id="admin-main-content" className="admin-main flex-1 p-4 sm:p-6 lg:p-8 focus:outline-none">
+            <Suspense fallback={<div role="status" className="p-4 text-sm text-slate-600">Loading page...</div>}>
             <Routes>
               <Route index element={<AdminOverviewGuard />} />
               <Route path="queue" element={<QueueDesk />} />
@@ -154,6 +155,7 @@ export function AdminShellPage() {
                 }
               />
             </Routes>
+            </Suspense>
           </main>
 
           {/* Admin Operational Footer */}

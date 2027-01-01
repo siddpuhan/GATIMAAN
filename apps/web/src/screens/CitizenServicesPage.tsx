@@ -4,20 +4,16 @@ import { useAuth, useUser } from '@clerk/clerk-react';
 import { ServiceDTO, TicketDTO, ServiceUpdatedPayload } from '@gatimaan/shared';
 import { ServiceGrid } from '../components/customer/ServiceGrid.js';
 import { AvailableAppointments, MyAppointments } from '../components/customer/Appointments.js';
-import { ActiveTicketBanner } from '../components/customer/ActiveTicketBanner.js';
 import { useServicesSubscription } from '../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { AlertBanner } from '../components/ui/FeedbackStates.js';
 import { Button } from '../components/ui/Button.js';
 import { useLanguage } from '../i18n/index.js';
 import {
-  getActiveTicketId,
   setActiveTicketId,
-  clearActiveTicketId,
-  isActiveStatus,
 } from '../lib/ticketStorage.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 export function CitizenServicesPage() {
   const navigate = useNavigate();
@@ -30,8 +26,6 @@ export function CitizenServicesPage() {
   const [isLoadingServices, setIsLoadingServices] = useState(true);
   const [servicesError, setServicesError] = useState<string | null>(null);
 
-  const [activeTicket, setActiveTicket] = useState<TicketDTO | null>(null);
-  const [isCheckingActiveTicket, setIsCheckingActiveTicket] = useState(true);
 
   // Modal and issuance state
   const [selectedServiceForConfirmation, setSelectedServiceForConfirmation] = useState<ServiceDTO | null>(null);
@@ -58,53 +52,14 @@ export function CitizenServicesPage() {
     }
   }, []);
 
-  // 2. Check for an active ticket in local storage
-  const checkActiveTicket = useCallback(async () => {
-    if (!isSignedIn) {
-      setActiveTicket(null);
-      setIsCheckingActiveTicket(false);
-      return;
-    }
-    const storedId = getActiveTicketId();
-    if (!storedId) {
-      setIsCheckingActiveTicket(false);
-      return;
-    }
-
-    try {
-      const token = await getToken();
-      const res = await fetch(`${API_BASE}/api/tickets/${storedId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (res.ok) {
-        const ticketData: TicketDTO = await res.json();
-        if (isActiveStatus(ticketData.status)) {
-          setActiveTicket(ticketData);
-        } else {
-          clearActiveTicketId();
-          setActiveTicket(null);
-        }
-      } else {
-        clearActiveTicketId();
-        setActiveTicket(null);
-      }
-    } catch {
-      // Offline / network failure: retain stored ticket ID for later retry
-    } finally {
-      setIsCheckingActiveTicket(false);
-    }
-  }, [getToken, isSignedIn]);
-
   useEffect(() => {
-    fetchServices();
-    checkActiveTicket();
-  }, [fetchServices, checkActiveTicket]);
+    void fetchServices();
+  }, [fetchServices]);
 
   // Reconnection recovery (Phase 14)
   const handleSocketReconnect = useCallback(() => {
     void fetchServices();
-    void checkActiveTicket();
-  }, [fetchServices, checkActiveTicket]);
+  }, [fetchServices]);
 
   useOnSocketReconnect(handleSocketReconnect);
 
@@ -229,7 +184,7 @@ export function CitizenServicesPage() {
   };
 
   return (
-    <div className="w-full space-y-8 sm:space-y-10">
+    <div className="service-page w-full space-y-8 sm:space-y-10">
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-xs text-slate-700 font-medium">
         <Link to="/" className="hover:text-slate-900 transition">
@@ -239,70 +194,15 @@ export function CitizenServicesPage() {
         <span className="font-bold text-slate-900">{t('services.title')}</span>
       </div>
 
-      {/* Active Ticket Banner (if user already has a live pass) */}
-      {!isCheckingActiveTicket && activeTicket && (
-        <ActiveTicketBanner
-          ticket={activeTicket}
-          onDismiss={() => setActiveTicket(null)}
-        />
-      )}
       <MyAppointments />
 
-      {/* Government Explainer & 3-Step Journey (Wide Banner) */}
-      <section className="bg-slate-900 text-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 md:p-10 shadow-sm border border-slate-800 space-y-6">
-        <div className="max-w-4xl space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            {t('services.bannerBadge')}
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white">
-            {t('services.title')}
-          </h1>
-
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-            {t('services.subtitle')}
-          </p>
+      <section className="service-intro" aria-labelledby="service-intro-title">
+        <div>
+          <span className="home-kicker">01 / {t('services.bannerBadge')}</span>
+          <h1 id="service-intro-title">{t('services.title')}<span style={{ color: '#c8754d' }}>.</span></h1>
+          <p>{t('services.subtitle')}</p>
         </div>
-
-        {/* 3-Step Journey */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-800 text-xs">
-          <div className="flex items-start gap-3 p-4 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="w-7 h-7 rounded-lg bg-slate-700 text-white font-bold flex items-center justify-center shrink-0 text-xs border border-slate-600">
-              1
-            </span>
-            <div>
-              <strong className="text-slate-100 block text-xs font-bold">{t('home.step1Title')}</strong>
-              <span className="text-slate-400 text-[11px] mt-0.5 block">
-                {t('home.step1Desc')}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 p-4 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="w-7 h-7 rounded-lg bg-slate-700 text-white font-bold flex items-center justify-center shrink-0 text-xs border border-slate-600">
-              2
-            </span>
-            <div>
-              <strong className="text-slate-100 block text-xs font-bold">{t('home.step2Title')}</strong>
-              <span className="text-slate-400 text-[11px] mt-0.5 block">
-                {t('home.step2Desc')}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 p-4 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <span className="w-7 h-7 rounded-lg bg-slate-700 text-white font-bold flex items-center justify-center shrink-0 text-xs border border-slate-600">
-              3
-            </span>
-            <div>
-              <strong className="text-slate-100 block text-xs font-bold">{t('home.step3Title')}</strong>
-              <span className="text-slate-400 text-[11px] mt-0.5 block">
-                {t('home.step3Desc')}
-              </span>
-            </div>
-          </div>
-        </div>
+        <div className="service-intro-number" aria-hidden="true">GATIMAAN / SERVICES</div>
       </section>
 
       {/* Standalone Ticket Issuance Error Alert (if outside modal) */}
@@ -329,7 +229,7 @@ export function CitizenServicesPage() {
 
       {/* Citizen Facilitation Information */}
       <section className="pt-2">
-        <div className="bg-white border border-[#B8AEA4] rounded-2xl shadow-xs overflow-hidden">
+        <div className="citizen-guidelines bg-white border border-[#B8AEA4] rounded-2xl shadow-xs overflow-hidden">
           {/* Header */}
           <div className="p-5 sm:p-6 border-b border-slate-200">
             <h2 className="text-lg sm:text-xl font-bold text-[#0B1220] tracking-tight">
@@ -402,14 +302,14 @@ export function CitizenServicesPage() {
       {/* Token Generation Confirmation Modal */}
       {selectedServiceForConfirmation && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-5 backdrop-blur-xs animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-title"
         >
-          <div className="w-full max-w-lg bg-white rounded-2xl border border-[#B8AEA4] shadow-2xl p-6 sm:p-7 space-y-5 relative">
+          <div className="service-dialog relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#B8AEA4] bg-white shadow-2xl sm:max-h-[calc(100dvh-2.5rem)]">
             {/* Modal Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#0B1730] text-white flex items-center justify-center text-lg font-bold shrink-0">
                   🏛️
@@ -435,6 +335,9 @@ export function CitizenServicesPage() {
               </button>
             </div>
 
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <div className="min-w-0 space-y-4">
             {/* Service Summary Card */}
             <div className="bg-[#F8FAFC] border border-[#B8AEA4]/80 rounded-xl p-4.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -487,6 +390,8 @@ export function CitizenServicesPage() {
               <p><strong>{language === 'hi' ? 'समय: ' : 'Hours: '}</strong>{selectedServiceForConfirmation.serviceHours || (language === 'hi' ? 'उपलब्ध नहीं' : 'Not provided yet')}</p>
             </section>
 
+                </div>
+                <div className="min-w-0 space-y-4">
             <AvailableAppointments serviceId={selectedServiceForConfirmation.id} onBooked={handleCloseConfirmation} />
 
       {/* Notification Contact Details */}
@@ -519,20 +424,23 @@ export function CitizenServicesPage() {
               </div>
             </div>
 
+                </div>
+              </div>
             {/* Explainer Note */}
-            <p className="text-xs text-slate-600 bg-amber-50/80 border border-amber-200/80 p-3 rounded-xl leading-relaxed">
+            <p className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/80 p-3 text-xs leading-relaxed text-slate-600">
               {t('services.modalNote')}
             </p>
 
             {/* Error inside modal if issuance failed */}
             {issueError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
                 <strong>{t('common.error')}:</strong> {issueError}
               </div>
             )}
 
+            </div>
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"

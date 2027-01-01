@@ -4,7 +4,7 @@ import { NotificationDTO, NotificationCreatedPayload } from '@gatimaan/shared';
 import { useUserNotifications } from '../../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../../hooks/useSocketConnection.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 function formatRelativeTime(dateString: string | Date): string {
   const date = new Date(dateString);

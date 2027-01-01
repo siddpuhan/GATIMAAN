@@ -55,9 +55,9 @@ export function TicketLiveCard({
 
   return (
     <>
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden max-w-xl mx-auto transition-all">
+      <div className="citizen-ticket-card bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden max-w-xl mx-auto transition-all">
         {/* Tier 3 Focal Header: Dominant Token Hero Strip */}
-        <div className="bg-slate-900 text-white p-5 sm:p-6 text-center border-b border-slate-800">
+        <div className="citizen-ticket-header bg-slate-900 text-white p-5 sm:p-6 text-center border-b border-slate-800">
           <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
             <span className="font-bold tracking-wider uppercase text-[10px] text-slate-400">
               MP Online Digital Token Pass
@@ -71,7 +71,7 @@ export function TicketLiveCard({
           )}
 
           {/* Big Dominant Token Number Display */}
-          <div className="py-4 my-2 bg-slate-800/80 rounded-2xl border border-slate-700/80 max-w-md mx-auto">
+          <div className="citizen-ticket-number py-4 my-2 bg-slate-800/80 rounded-2xl border border-slate-700/80 max-w-md mx-auto">
             <span className="text-5xl sm:text-7xl font-black font-mono tracking-widest text-white block">
               {ticket.ticketNumber}
             </span>

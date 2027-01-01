@@ -192,9 +192,11 @@ Service create/update requests accept optional `requiredDocuments` (newline-sepa
 - `POST /api/appointments` requires a signed-in citizen and `{ "slotId": "uuid" }`. It reserves capacity and queues a confirmation email.
 - `GET /api/appointments` lists the signed-in user's bookings.
 - `POST /api/appointments/:id/cancel` cancels an owned booking before check-in.
+- `POST /api/appointments/:id/reschedule` requires the owner and `{ "slotId": "uuid" }`; it moves an upcoming booking to another available slot of the same service.
 - `POST /api/appointments/:id/check-in` creates a normal queue ticket for the owner, from 15 minutes before the slot until 15 minutes after its end. Checked-in appointments and walk-ins use the same priority/FIFO queue.
+- `GET /api/admin/appointment-slots?serviceId=<uuid>` and `GET /api/admin/appointment-slots/:id/appointments` show slots and booking statuses to staff. `PATCH /api/appointment-slots/:id` lets an admin open or close a future slot or update its capacity without invalidating existing bookings.
 
-Slots use explicit timestamps. No automatic cancellation or rescheduling is currently implemented; an administrator controls availability by creating slots.
+An email reminder is scheduled 24 hours before the slot when the booking is made earlier than that. Pending emails for an old booking are invalidated on cancellation or rescheduling. Unchecked-in bookings become `NO_SHOW` after the 15-minute grace period while the server is running. Slots use explicit timestamps.
 
 ### `POST /api/tickets/issue`
 - **Auth**: Authenticated (`requireAuth`)

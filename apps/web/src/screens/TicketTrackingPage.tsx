@@ -16,7 +16,7 @@ import {
   isActiveStatus,
 } from '../lib/ticketStorage.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 export function TicketTrackingPage() {
   const { getToken } = useAuth();
@@ -194,7 +194,7 @@ export function TicketTrackingPage() {
   }
 
   return (
-    <div className="py-2 space-y-6 max-w-2xl mx-auto">
+    <div className="ticket-page py-2 space-y-6 max-w-2xl mx-auto">
       {/* Top Breadcrumb & Live Socket Status */}
       <div className="flex items-center justify-between text-xs text-slate-500">
         <Link

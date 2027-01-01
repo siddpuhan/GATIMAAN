@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppointmentDTO, AppointmentSlotDTO } from '@gatimaan/shared';
 import { setActiveTicketId } from '../../lib/ticketStorage.js';
 
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 export function AvailableAppointments({ serviceId, onBooked }: { serviceId: string; onBooked: () => void }) {
   const { getToken } = useAuth();
@@ -40,6 +40,9 @@ export function MyAppointments() {
   const navigate = useNavigate();
   const [items, setItems] = useState<AppointmentDTO[]>([]);
   const [message, setMessage] = useState('');
+  const [rescheduling, setRescheduling] = useState<string | null>(null);
+  const [choices, setChoices] = useState<AppointmentSlotDTO[]>([]);
+  const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     if (!isSignedIn) { setItems([]); return; }
     const token = await getToken();
@@ -62,10 +65,30 @@ export function MyAppointments() {
       await load();
     } catch (err) { setMessage(err instanceof Error ? err.message : 'Unable to update appointment'); }
   }
+  async function beginReschedule(appointment: AppointmentDTO) {
+    try {
+      setMessage(''); setRescheduling(appointment.id); setChoices([]);
+      const response = await fetch(`${API}/api/appointment-slots?serviceId=${encodeURIComponent(appointment.serviceId)}`);
+      if (!response.ok) throw new Error('Unable to load available slots');
+      const data: AppointmentSlotDTO[] = await response.json();
+      setChoices(data.filter((slot) => slot.id !== appointment.slotId && slot.available > 0));
+    } catch (err) { setMessage(err instanceof Error ? err.message : 'Unable to load slots'); }
+  }
+  async function reschedule(id: string, slotId: string) {
+    setBusy(true);
+    try {
+      const token = await getToken();
+      const response = await fetch(`${API}/api/appointments/${id}/reschedule`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` }, body: JSON.stringify({ slotId }) });
+      if (!response.ok) throw new Error((await response.json()).message || 'Unable to reschedule');
+      setRescheduling(null); setMessage('Appointment rescheduled. Check your email.'); await load();
+    } catch (err) { setMessage(err instanceof Error ? err.message : 'Unable to reschedule'); } finally { setBusy(false); }
+  }
   if (!isSignedIn || (items.length === 0 && !message)) return null;
-  return <section className="rounded-xl border p-4 space-y-2 text-sm"><h2 className="font-bold">My appointments</h2>
+  return <section className="citizen-appointments rounded-xl border p-4 space-y-2 text-sm"><h2 className="font-bold">My appointments</h2>
+    <p>Check in from 15 minutes before your slot until 15 minutes after it ends. After that, an unchecked appointment is marked no-show. Rescheduling is available before the slot starts.</p>
     {items.map((a) => <div key={a.id} className="border-t py-2"><p>{a.serviceName}: {new Date(a.startsAt).toLocaleString()} — {a.status}</p>
-      {a.status === 'BOOKED' && <div className="flex gap-4"><button className="underline" onClick={() => void act(a.id, 'check-in')}>Check in</button><button className="underline" onClick={() => void act(a.id, 'cancel')}>Cancel</button></div>}
+      {a.status === 'BOOKED' && <div className="flex gap-4"><button className="underline" onClick={() => void act(a.id, 'check-in')}>Check in</button><button className="underline" onClick={() => void beginReschedule(a)}>Reschedule</button><button className="underline" onClick={() => void act(a.id, 'cancel')}>Cancel</button></div>}
+      {rescheduling === a.id && <div><p>Select a new time:</p>{choices.length ? choices.map((slot) => <button key={slot.id} disabled={busy} className="block underline" onClick={() => void reschedule(a.id, slot.id)}>{new Date(slot.startsAt).toLocaleString()} ({slot.available} available)</button>) : <p>No other slots available.</p>}<button onClick={() => setRescheduling(null)}>Close</button></div>}
       {a.ticketId && <button className="underline" onClick={() => navigate(`/ticket/${a.ticketId}`)}>View ticket</button>}</div>)}
     {message && <p role="alert">{message}</p>}</section>;
 }
