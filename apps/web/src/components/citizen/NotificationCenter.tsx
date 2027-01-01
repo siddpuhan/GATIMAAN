@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { NotificationDTO, NotificationCreatedPayload } from '@gatimaan/shared';
 import { useUserNotifications } from '../../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../../hooks/useSocketConnection.js';
@@ -19,6 +20,7 @@ function formatRelativeTime(dateString: string | Date): string {
 
 export function NotificationCenter() {
   const { userId, getToken } = useAuth();
+  const reduced = useReducedMotion();
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -69,7 +71,6 @@ export function NotificationCenter() {
       if (!payload?.notification) return;
 
       setNotifications((prev) => {
-        // Prevent duplicate insertions
         if (prev.some((n) => n.id === payload.notification.id)) {
           return prev;
         }
@@ -119,18 +120,26 @@ export function NotificationCenter() {
     }
   };
 
-  // Close dropdown on outside click
+  // Close dropdown on outside click or Escape
   useEffect(() => {
+    if (!isOpen) return;
+
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
     }
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
@@ -141,21 +150,22 @@ export function NotificationCenter() {
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="notif-root" ref={dropdownRef}>
       {/* Bell Trigger Button */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="relative p-2 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-slate-900 cursor-pointer"
+        className="notif-bell-btn"
         aria-label={`Notifications (${unreadCount} unread)`}
         aria-expanded={isOpen}
       >
         <svg
-          className="w-5 h-5 text-slate-700"
+          width="20"
+          height="20"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
-          strokeWidth="2"
+          strokeWidth="1.9"
           aria-hidden="true"
         >
           <path
@@ -166,123 +176,141 @@ export function NotificationCenter() {
         </svg>
 
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-black text-white shadow-xs animate-scale-up">
+          <span className="notif-bell-badge">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
 
       {/* Dropdown Panel */}
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden animate-scale-up">
-          {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-[#0B1220] text-white border-b border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold">Notifications</span>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            className="notif-panel"
+            role="dialog"
+            aria-label="Notifications"
+            initial={reduced ? false : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduced ? undefined : { opacity: 0, y: -6 }}
+            transition={{ duration: reduced ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {/* Header */}
+            <div className="notif-header">
+              <div className="notif-header-title">
+                <span>Notifications</span>
+                {unreadCount > 0 && (
+                  <span className="notif-count-badge">{unreadCount}</span>
+                )}
+              </div>
+
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white">
-                  {unreadCount} new
-                </span>
+                <button
+                  type="button"
+                  onClick={handleMarkAllAsRead}
+                  className="notif-mark-all"
+                >
+                  Mark all as read
+                </button>
               )}
             </div>
 
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllAsRead}
-                className="text-[11px] text-emerald-300 hover:text-emerald-100 font-semibold cursor-pointer underline transition"
-              >
-                Mark all as read
-              </button>
-            )}
-          </div>
+            {/* Body List */}
+            <div className="notif-list">
+              {isLoading && notifications.length === 0 ? (
+                <div className="notif-state">Loading notifications...</div>
+              ) : error && notifications.length === 0 ? (
+                <div className="notif-state notif-state--error">{error}</div>
+              ) : notifications.length === 0 ? (
+                <div className="notif-empty">
+                  <div className="notif-icon-box notif-icon-box--service" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                  </div>
+                  <p className="notif-empty-title">No notifications yet</p>
+                  <p className="notif-empty-desc">
+                    Updates about your tokens and turns will appear here in real time.
+                  </p>
+                </div>
+              ) : (
+                notifications.map((notif) => {
+                  const isTurnAlert =
+                    notif.message.includes('now being served') ||
+                    notif.message.includes('YOUR TURN');
+                  const isApproaching = notif.message.includes('almost up');
 
-          {/* Body List */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            {isLoading && notifications.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400 font-medium">
-                Loading notifications...
-              </div>
-            ) : error && notifications.length === 0 ? (
-              <div className="py-6 px-4 text-center text-xs text-rose-500 font-medium">
-                {error}
-              </div>
-            ) : notifications.length === 0 ? (
-              <div className="py-10 px-4 text-center space-y-1">
-                <p className="text-2xl">🔔</p>
-                <p className="text-xs font-bold text-slate-700">No notifications yet</p>
-                <p className="text-[11px] text-slate-400">
-                  Updates about your tokens and turns will appear here in real time.
-                </p>
-              </div>
-            ) : (
-              notifications.map((notif) => {
-                const isTurnAlert = notif.message.includes('now being served') || notif.message.includes('YOUR TURN');
-                const isApproaching = notif.message.includes('almost up');
-
-                return (
-                  <div
-                    key={notif.id}
-                    onClick={() => !notif.read && handleMarkAsRead(notif.id)}
-                    className={`p-3.5 transition flex gap-3 items-start cursor-pointer hover:bg-slate-50 ${
-                      !notif.read ? 'bg-emerald-50/40 font-medium' : 'bg-white text-slate-600'
-                    }`}
-                  >
-                    {/* Icon */}
-                    <div className="shrink-0 mt-0.5">
-                      {isTurnAlert ? (
-                        <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                          📢
-                        </div>
-                      ) : isApproaching ? (
-                        <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                          ⏳
-                        </div>
-                      ) : (
-                        <div className="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold">
-                          ℹ️
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Content */}
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className={`text-xs ${
-                            !notif.read ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'
-                          }`}
-                        >
-                          {isTurnAlert
-                            ? 'Your Turn Has Arrived!'
-                            : isApproaching
-                            ? 'Queue Alert: Almost Up'
-                            : 'Service Update'}
-                        </span>
-                        <span className="text-[10px] text-slate-400 shrink-0">
-                          {formatRelativeTime(notif.createdAt)}
-                        </span>
+                  return (
+                    <div
+                      key={notif.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => !notif.read && handleMarkAsRead(notif.id)}
+                      onKeyDown={(e) => {
+                        if (!notif.read && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          void handleMarkAsRead(notif.id);
+                        }
+                      }}
+                      className={`notif-row ${!notif.read ? 'is-unread' : 'is-read'}`}
+                    >
+                      {/* Line Icon in 36px #262626 rounded square */}
+                      <div
+                        className={`notif-icon-box ${
+                          isTurnAlert ? 'notif-icon-box--turn' : 'notif-icon-box--service'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isTurnAlert ? (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" />
+                            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                            <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+                          </svg>
+                        ) : isApproaching ? (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7v5l3 2" />
+                          </svg>
+                        ) : (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 11v5" />
+                            <path d="M12 8h.01" />
+                          </svg>
+                        )}
                       </div>
 
-                      <p className="text-xs text-slate-600 leading-snug break-words">
-                        {notif.message}
-                      </p>
-                    </div>
+                      {/* Content */}
+                      <div className="notif-content">
+                        <div className="notif-row-head">
+                          <span className="notif-row-title">
+                            {isTurnAlert
+                              ? 'Your Turn Has Arrived!'
+                              : isApproaching
+                                ? 'Queue Alert: Almost Up'
+                                : 'Service Update'}
+                          </span>
+                          <span className="notif-time-wrap">
+                            {!notif.read && (
+                              <span className="notif-unread-dot" aria-label="Unread" />
+                            )}
+                            <span className="notif-row-time">
+                              {formatRelativeTime(notif.createdAt)}
+                            </span>
+                          </span>
+                        </div>
 
-                    {/* Unread indicator dot */}
-                    {!notif.read && (
-                      <span
-                        className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5"
-                        title="Unread"
-                      />
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+                        <p className="notif-row-msg">{notif.message}</p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
