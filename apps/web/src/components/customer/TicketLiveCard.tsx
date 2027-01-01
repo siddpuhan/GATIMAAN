@@ -1,12 +1,7 @@
 import React, { useState } from 'react';
 import { TicketDTO, QueuePositionDTO, TicketStatus } from '@gatimaan/shared';
-import { QueueProgressTimeline } from './QueueProgressTimeline.js';
-import { WaitTimeDisplay } from './WaitTimeDisplay.js';
-import { CounterCallout } from './CounterCallout.js';
 import { IndoorWayfindingModal } from './IndoorWayfindingModal.js';
 import { getIndoorMapConfig } from '../../config/indoorMaps.js';
-import { Badge } from '../ui/Badge.js';
-import { Button } from '../ui/Button.js';
 
 interface TicketLiveCardProps {
   ticket: TicketDTO;
@@ -14,20 +9,49 @@ interface TicketLiveCardProps {
   onOpenCancelModal: () => void;
 }
 
-const KNOWN_SERVICE_METADATA: Record<string, { hindi: string; category: string }> = {
-  DOM: { hindi: 'स्थानीय निवासी प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  INC: { hindi: 'आय प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  CAST: { hindi: 'जाति प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  EWS: { hindi: 'EWS आय एवं संपत्ति प्रमाण पत्र', category: 'Revenue / Tehsil Services' },
-  LAND: { hindi: 'भू-अभिलेख', category: 'Revenue / Land Records' },
-  REV: { hindi: 'भू-अभिलेख एवं राजस्व', category: 'Revenue / Land Records' },
-  BTH: { hindi: 'जन्म प्रमाण पत्र', category: 'Municipal / Local Body Services' },
-  DTH: { hindi: 'मृत्यु प्रमाण पत्र', category: 'Municipal / Local Body Services' },
-  SAM: { hindi: 'समग्र ID / ई-KYC', category: 'Citizen Services' },
-  AAD: { hindi: 'आधार नामांकन / अपडेट', category: 'Aadhaar / Citizen Services' },
-  ADH: { hindi: 'आधार सेवा केंद्र', category: 'Aadhaar / Citizen Services' },
-  ELEC: { hindi: 'बिजली बिल / उपयोगिता भुगतान', category: 'Utility Services' },
+const KNOWN_SERVICE_METADATA: Record<string, { hindi: string }> = {
+  DOM: { hindi: 'स्थानीय निवासी प्रमाण पत्र' },
+  INC: { hindi: 'आय प्रमाण पत्र' },
+  CAST: { hindi: 'जाति प्रमाण पत्र' },
+  EWS: { hindi: 'EWS आय एवं संपत्ति प्रमाण पत्र' },
+  LAND: { hindi: 'भू-अभिलेख' },
+  REV: { hindi: 'भू-अभिलेख एवं राजस्व' },
+  BTH: { hindi: 'जन्म प्रमाण पत्र' },
+  DTH: { hindi: 'मृत्यु प्रमाण पत्र' },
+  SAM: { hindi: 'समग्र ID / ई-KYC' },
+  AAD: { hindi: 'आधार नामांकन / अपडेट' },
+  ADH: { hindi: 'आधार सेवा केंद्र' },
+  ELEC: { hindi: 'बिजली बिल / उपयोगिता भुगतान' },
 };
+
+const STEPS = [
+  { key: 'issued', label: 'Issued' },
+  { key: 'waiting', label: 'Waiting' },
+  { key: 'turn', label: 'Your turn' },
+  { key: 'counter', label: 'At counter' },
+] as const;
+
+function formatWaitLabel(
+  isWaiting: boolean,
+  isCalled: boolean,
+  isServing: boolean,
+  aheadCount: number | null,
+  estimatedWaitSeconds?: number | null
+): string {
+  if (isCalled || isServing) return 'Now';
+  if (!isWaiting) return '—';
+  if (aheadCount === 0 || (estimatedWaitSeconds !== undefined && estimatedWaitSeconds !== null && estimatedWaitSeconds <= 60)) {
+    return "You're next";
+  }
+  if (estimatedWaitSeconds === null || estimatedWaitSeconds === undefined) {
+    return 'Calculating';
+  }
+  const mins = Math.max(1, Math.round(estimatedWaitSeconds / 60));
+  if (mins < 60) return `~${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem ? `~${hrs}h ${rem}m` : `~${hrs}h`;
+}
 
 export function TicketLiveCard({
   ticket,
@@ -40,8 +64,11 @@ export function TicketLiveCard({
   const isCompleted = ticket.status === TicketStatus.COMPLETED;
   const isNoShow = ticket.status === TicketStatus.NO_SHOW;
   const isCancelled = ticket.status === TicketStatus.CANCELLED;
+  const isTerminal = isCompleted || isCancelled || isNoShow;
 
-  const hindiTitle = ticket.service?.code ? KNOWN_SERVICE_METADATA[ticket.service.code]?.hindi : undefined;
+  const hindiTitle = ticket.service?.code
+    ? KNOWN_SERVICE_METADATA[ticket.service.code]?.hindi
+    : undefined;
 
   const formattedIssuedTime = ticket.issuedAt
     ? new Date(ticket.issuedAt).toLocaleTimeString([], {
@@ -51,210 +78,229 @@ export function TicketLiveCard({
     : '--:--';
 
   const [showWayfinding, setShowWayfinding] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const indoorMap = getIndoorMapConfig(ticket.service, ticket.counter);
+  const hasCounter = Boolean(ticket.counter?.counterNumber);
+
+  // Active timeline step index: 0=Issued, 1=Waiting, 2=Your turn, 3=At counter
+  const activeStep = isCompleted
+    ? 4
+    : isServing
+      ? 3
+      : isCalled
+        ? 2
+        : isWaiting
+          ? 1
+          : 0;
+
+  const statusText = isWaiting
+    ? 'Waiting'
+    : isCalled
+      ? 'Your turn'
+      : isServing
+        ? 'At counter'
+        : isCompleted
+          ? 'Completed'
+          : isNoShow
+            ? 'No-show'
+            : 'Cancelled';
+
+  const aheadCount = isWaiting && positionData ? positionData.aheadCount : null;
+  const waitDisplay = formatWaitLabel(
+    isWaiting,
+    isCalled,
+    isServing,
+    aheadCount,
+    positionData?.estimatedWaitSeconds
+  );
+
+  const counterDisplay = hasCounter
+    ? `Counter ${ticket.counter?.counterNumber}`
+    : isTerminal
+      ? '—'
+      : 'Assigned when called';
+
+  const stateClass = isCalled
+    ? 'is-called'
+    : isServing
+      ? 'is-serving'
+      : isTerminal
+        ? 'is-terminal'
+        : 'is-waiting';
 
   return (
     <>
-      <div className="citizen-ticket-card bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden max-w-xl mx-auto transition-all">
-        {/* Tier 3 Focal Header: Dominant Token Hero Strip */}
-        <div className="citizen-ticket-header bg-slate-900 text-white p-5 sm:p-6 text-center border-b border-slate-800">
-          <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-            <span className="font-bold tracking-wider uppercase text-[10px] text-slate-400">
-              MP Online Digital Token Pass
+      <article className={`live-pass ${stateClass}`} aria-label={`Token ${ticket.ticketNumber}`}>
+        {/* Top solid orange header (#121212 text) — turns grey on completed/cancelled/no-show */}
+        <header className="live-pass-top">
+          <div className="live-pass-top-row">
+            <span className={`live-pass-status ${!isTerminal ? 'is-active' : ''}`}>
+              <span className="live-pass-status-dot" aria-hidden="true" />
+              <span>{statusText}</span>
             </span>
-            <span className="text-[11px] text-slate-400">Issued at {formattedIssuedTime}</span>
+            <span className="live-pass-time">Issued {formattedIssuedTime}</span>
           </div>
 
-          <p className="text-sm text-slate-200 font-semibold">{ticket.service?.name || 'Center Service'}</p>
-          {hindiTitle && (
-            <p className="text-xs text-slate-400 font-medium mt-0.5">{hindiTitle}</p>
-          )}
-
-          {/* Big Dominant Token Number Display */}
-          <div className="citizen-ticket-number py-4 my-2 bg-slate-800/80 rounded-2xl border border-slate-700/80 max-w-md mx-auto">
-            <span className="text-5xl sm:text-7xl font-black font-mono tracking-widest text-white block">
-              {ticket.ticketNumber}
-            </span>
-            <span className="text-[11px] text-slate-400 font-mono mt-1 block uppercase">
-              Prefix: {ticket.service?.prefix || '-'}
-            </span>
+          <div className="live-pass-service">
+            <h1>{ticket.service?.name || 'Center Service'}</h1>
+            {hindiTitle && <p lang="hi">{hindiTitle}</p>}
           </div>
 
-          {/* Live Semantic Status Badge */}
-          <div className="pt-1">
-            {isWaiting && (
-              <Badge variant="navy" size="md" dot pulse className="bg-slate-800 text-slate-100 border-slate-700">
-                In Live Waiting Queue
-              </Badge>
-            )}
-            {isCalled && (
-              <Badge variant="warning" size="md" dot pulse className="bg-amber-500 text-white border-amber-400 font-bold">
-                SUMMONED TO DESK #{ticket.counter?.counterNumber || ''}
-              </Badge>
-            )}
-            {isServing && (
-              <Badge variant="success" size="md" dot pulse className="bg-emerald-600 text-white border-emerald-500 font-bold">
-                Currently Serving at Desk #{ticket.counter?.counterNumber || ''}
-              </Badge>
-            )}
-            {isCompleted && (
-              <Badge variant="success" size="md">
-                ✓ Service Completed
-              </Badge>
-            )}
-            {isNoShow && (
-              <Badge variant="destructive" size="md">
-                Skipped / No-Show
-              </Badge>
-            )}
-            {isCancelled && (
-              <Badge variant="neutral" size="md">
-                Token Cancelled
-              </Badge>
-            )}
-          </div>
+          <strong className="live-pass-number">{ticket.ticketNumber}</strong>
+        </header>
+
+        {/* Real semicircular notches + perforated tear line */}
+        <div className="live-pass-tear" aria-hidden="true">
+          <span className="live-pass-notch live-pass-notch--left" />
+          <span className="live-pass-perf" />
+          <span className="live-pass-notch live-pass-notch--right" />
         </div>
 
-        {/* Main Body: Subordinate Information Tier */}
-        <div className="p-5 sm:p-6 space-y-6">
-          {/* Progress Timeline */}
-          <QueueProgressTimeline status={ticket.status} />
-
-          {/* Counter Summoning Alert Callout */}
-          {(isCalled || isServing) && (
-            <CounterCallout
-              counterNumber={ticket.counter?.counterNumber}
-              counterName={ticket.counter?.name}
-              status={ticket.status}
-            />
+        {/* Lower dark body (#1A1A1A; orange-bordered when called) */}
+        <div className="live-pass-body">
+          {/* Prominent counter banner when called or serving */}
+          {(isCalled || isServing) && hasCounter && (
+            <div className="live-pass-callout" role="alert">
+              <span className="live-pass-callout-kicker">
+                {isCalled ? 'Now calling' : 'Now serving'}
+              </span>
+              <strong>Go to Counter {ticket.counter?.counterNumber}</strong>
+              {ticket.counter?.name && <p>{ticket.counter.name}</p>}
+            </div>
           )}
 
-          {/* Subordinate Stat Trio: Position, Estimated Wait, Assigned Counter */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80">
-            {/* Stat 1: Queue Position */}
-            <div className="text-center p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-              <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider">
-                Position
-              </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-slate-900 block mt-0.5">
-                {isWaiting && positionData ? `#${positionData.position}` : isCalled || isServing ? 'Next' : '—'}
-              </span>
-              <span className="text-[10px] text-slate-500 block mt-0.5">
-                {isWaiting && positionData ? `${positionData.aheadCount} ahead` : 'Desk ready'}
-              </span>
-            </div>
+          {/* 4-step progress: Issued, Waiting, Your turn, At counter */}
+          <ol className="live-pass-steps" aria-label="Queue progress">
+            {STEPS.map((step, idx) => {
+              const isDone = isCompleted || idx < activeStep;
+              const isCurrent = !isTerminal && idx === activeStep;
+              const stepClass = isTerminal && !isCompleted
+                ? 'is-future'
+                : isDone
+                  ? 'is-done'
+                  : isCurrent
+                    ? 'is-current'
+                    : 'is-future';
 
-            {/* Stat 2: Estimated Wait Time */}
-            <div className="text-center p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-              <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider">
-                Est. Wait
-              </span>
-              <span className="text-base sm:text-lg font-black text-slate-900 block mt-1">
-                {isWaiting ? (
-                  <WaitTimeDisplay
-                    estimatedWaitSeconds={positionData?.estimatedWaitSeconds}
-                    showIcon={false}
-                  />
-                ) : (
-                  '0 min'
-                )}
-              </span>
-              <span className="text-[10px] text-slate-500 block mt-0.5">
-                ~{ticket.service?.avgDurationMinutes || 15}m / citizen
-              </span>
-            </div>
+              return (
+                <li key={step.key} className={`live-pass-step ${stepClass}`}>
+                  <span className="live-pass-step-track" aria-hidden="true">
+                    <span className="live-pass-step-node">
+                      {isDone && (
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M2.5 6.2L5 8.7L9.5 3.5" />
+                        </svg>
+                      )}
+                    </span>
+                  </span>
+                  <span className="live-pass-step-label">{step.label}</span>
+                </li>
+              );
+            })}
+          </ol>
 
-            {/* Stat 3: Assigned Counter */}
-            <div className="text-center p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-              <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider">
-                Desk
-              </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-slate-900 block mt-0.5">
-                {ticket.counter?.counterNumber ? `#${ticket.counter.counterNumber}` : 'Auto'}
-              </span>
-              <span className="text-[10px] text-slate-500 block mt-0.5">
-                {ticket.counter?.name || 'Next available'}
-              </span>
+          {/* Three figures with thin dividers */}
+          <div className="live-pass-stats">
+            <div className="live-pass-stat">
+              <span>People ahead</span>
+              <strong>{isWaiting && aheadCount !== null ? aheadCount : isCalled || isServing ? 0 : '—'}</strong>
+            </div>
+            <div className="live-pass-stat-div" aria-hidden="true" />
+            <div className="live-pass-stat">
+              <span>Wait</span>
+              <strong>{waitDisplay}</strong>
+            </div>
+            <div className="live-pass-stat-div" aria-hidden="true" />
+            <div className="live-pass-stat">
+              <span>Counter</span>
+              <strong className={!hasCounter && !isTerminal ? 'is-muted' : undefined}>
+                {counterDisplay}
+              </strong>
             </div>
           </div>
 
-          {/* Terminal Status Explanations */}
-          {isCompleted && (
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-1">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto text-base font-bold">
-                ✓
+          {/* Terminal explanation */}
+          {isTerminal && (
+            <div className="live-pass-terminal-note">
+              {isCompleted && 'Your service is complete. Thank you for using GATIMAAN.'}
+              {isCancelled && 'This token was cancelled. Book a new token whenever you need service.'}
+              {isNoShow && 'This token was marked as a no-show. Generate a new token to rejoin the queue.'}
+            </div>
+          )}
+
+          {/* Collapsed Token details row */}
+          <div className="live-pass-details">
+            <button
+              type="button"
+              className="live-pass-details-toggle"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((prev) => !prev)}
+            >
+              <span>Token details</span>
+              <svg
+                className={detailsOpen ? 'is-open' : undefined}
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            {detailsOpen && (
+              <div className="live-pass-details-grid">
+                <div>
+                  <span>Service code</span>
+                  <strong>{ticket.service?.code || '---'}</strong>
+                </div>
+                <div>
+                  <span>Priority</span>
+                  <strong>Standard ({ticket.priority})</strong>
+                </div>
+                <div>
+                  <span>Token ID</span>
+                  <strong className="is-mono">{ticket.id.slice(0, 8)}…</strong>
+                </div>
               </div>
-              <h4 className="text-sm font-bold text-emerald-900">Service Completed Successfully</h4>
-              <p className="text-xs text-emerald-800 leading-relaxed">
-                Your service request at Desk #{ticket.counter?.counterNumber || '-'} has concluded. Thank you for using GATIMAAN!
-              </p>
-            </div>
-          )}
-
-          {isNoShow && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-1">
-              <h4 className="text-sm font-bold text-amber-950">Token Marked as No-Show</h4>
-              <p className="text-xs text-amber-900 leading-relaxed">
-                This token was summoned to the counter but was not claimed. Please generate a new token to rejoin the queue.
-              </p>
-            </div>
-          )}
-
-          {isCancelled && (
-            <div className="p-4 bg-slate-100 border border-slate-200 rounded-2xl text-center space-y-1">
-              <h4 className="text-sm font-bold text-slate-900">Token Cancelled</h4>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                This digital pass was cancelled. If you still require service, please select a service and generate a new token.
-              </p>
-            </div>
-          )}
-
-          {/* Token Details Metadata */}
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold">Service Code</span>
-              <span className="font-mono font-bold text-slate-800">{ticket.service?.code || '---'}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold">Priority</span>
-              <span className="font-medium text-slate-800">Standard ({ticket.priority})</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold">Token ID</span>
-              <span className="font-mono text-slate-500 text-[11px]">{ticket.id.slice(0, 8)}...</span>
-            </div>
+            )}
           </div>
 
-          {/* Secondary Actions Bar (Bottom-Left Cancel + Bottom-Right Wayfinding) */}
-          <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-100">
-            <div>
-              {(isWaiting || isCalled) && (
-                <Button
+          {/* Actions: How to Reach Counter (whenever an indoor map exists) & quiet Cancel link */}
+          {(indoorMap || isWaiting || isCalled) && (
+            <div className="live-pass-actions">
+              {indoorMap && (
+                <button
                   type="button"
-                  variant="destructive-outline"
-                  size="sm"
-                  onClick={onOpenCancelModal}
-                  className="w-full sm:w-auto"
+                  onClick={() => setShowWayfinding(true)}
+                  className="live-pass-directions"
+                  aria-label={`How to Reach Counter - View indoor floor map for ${indoorMap.destinationName}`}
                 >
-                  Cancel this token
-                </Button>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
+                    <circle cx="12" cy="10" r="2.5" />
+                  </svg>
+                  <span>How to Reach Counter</span>
+                </button>
+              )}
+
+              {(isWaiting || isCalled) && (
+                <button
+                  type="button"
+                  onClick={onOpenCancelModal}
+                  className="live-pass-cancel"
+                >
+                  Cancel token
+                </button>
               )}
             </div>
-
-            {indoorMap && (
-              <button
-                type="button"
-                onClick={() => setShowWayfinding(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-slate-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 hover:border-emerald-400 transition shadow-2xs hover:shadow-xs cursor-pointer focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                aria-label={`How to Reach Counter - View indoor floor map for ${indoorMap.destinationName}`}
-              >
-                <span className="text-base" aria-hidden="true">📍</span>
-                <span>How to Reach Counter</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
-      </div>
+      </article>
 
       {/* Responsive Indoor Wayfinding Navigation Modal */}
       {indoorMap && (

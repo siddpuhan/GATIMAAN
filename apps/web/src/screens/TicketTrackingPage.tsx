@@ -7,7 +7,6 @@ import { CancelTicketModal } from '../components/customer/CancelTicketModal.js';
 import { YourTurnAlert } from '../components/customer/YourTurnAlert.js';
 import { ServiceCompletedAlert } from '../components/customer/ServiceCompletedAlert.js';
 import { LoadingState, ErrorState, AlertBanner } from '../components/ui/FeedbackStates.js';
-import { Badge } from '../components/ui/Badge.js';
 import { useTicketSubscription } from '../hooks/useRealtime.js';
 import { useSocketConnection, useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import {
@@ -82,7 +81,6 @@ export function TicketTrackingPage() {
   }, [ticketId, fetchTicketData]);
 
   // 2. Realtime Ticket Subscription via Socket.IO
-  // Ensure subscription strictly uses the resolved database UUID (never raw token string like A001)
   const isUuidParam = ticketId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticketId);
   const resolvedTicketId = ticket?.id || (isUuidParam ? ticketId : null);
 
@@ -103,8 +101,6 @@ export function TicketTrackingPage() {
           clearActiveTicketId();
         }
 
-        // When ticket transitions out of WAITING (e.g. CALLED, SERVING, COMPLETED),
-        // position is known to be 0 without requiring a server REST roundtrip.
         if (payload.ticket.status !== 'WAITING') {
           setPositionData((prev) =>
             prev
@@ -118,7 +114,6 @@ export function TicketTrackingPage() {
               : null
           );
         } else if (ticketId) {
-          // Re-fetch position only when still waiting and queue state advances
           getToken().then((token) => fetch(`${API_BASE}/api/tickets/${ticketId}/position`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
           }))
@@ -137,7 +132,7 @@ export function TicketTrackingPage() {
 
   useTicketSubscription(resolvedTicketId, handleRealtimeUpdate);
 
-  // 3. Socket Connection State & Reconnect Recovery (Phase 14)
+  // 3. Socket Connection State & Reconnect Recovery
   const { liveState, connected } = useSocketConnection();
 
   const handleSocketReconnect = useCallback(() => {
@@ -194,30 +189,28 @@ export function TicketTrackingPage() {
   }
 
   return (
-    <div className="ticket-page py-2 space-y-6 max-w-2xl mx-auto">
-      {/* Top Breadcrumb & Live Socket Status */}
-      <div className="flex items-center justify-between text-xs text-slate-500">
-        <Link
-          to="/services"
-          className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 transition"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+    <div className="token-page-shell">
+      {/* Top Breadcrumb & Quiet Live Indicator */}
+      <div className="token-page-topbar">
+        <Link to="/services" className="token-page-back">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          <span>Services Catalogue</span>
+          <span>Services</span>
         </Link>
 
-        <div className="flex items-center gap-2">
-          {connected ? (
-            <Badge variant="success" size="sm" dot pulse>
-              Live Realtime Pass
-            </Badge>
-          ) : (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span>{liveState === 'reconnecting' ? 'Reconnecting…' : 'Live updates paused'}</span>
-            </div>
-          )}
+        <div className="token-page-live" role="status" aria-live="polite">
+          <span
+            className={`token-page-live-dot ${connected ? 'is-live' : 'is-paused'}`}
+            aria-hidden="true"
+          />
+          <span>
+            {connected
+              ? 'Live'
+              : liveState === 'reconnecting'
+                ? 'Reconnecting…'
+                : 'Paused'}
+          </span>
         </div>
       </div>
 
@@ -231,7 +224,7 @@ export function TicketTrackingPage() {
         />
       )}
 
-      {/* Live Ticket Digital Card */}
+      {/* Centered Ticket Card */}
       <TicketLiveCard
         ticket={ticket}
         positionData={positionData}
@@ -239,12 +232,9 @@ export function TicketTrackingPage() {
       />
 
       {/* Quick Action Footer */}
-      <div className="text-center pt-2 space-y-2">
-        <Link
-          to="/"
-          className="text-xs text-slate-500 hover:text-slate-900 font-semibold inline-flex items-center gap-1 transition"
-        >
-          Book another service or return to catalog →
+      <div className="token-page-foot">
+        <Link to="/services" className="token-page-foot-link">
+          Book another service →
         </Link>
       </div>
 

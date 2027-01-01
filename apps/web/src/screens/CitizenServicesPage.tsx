@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { ServiceDTO, TicketDTO, ServiceUpdatedPayload } from '@gatimaan/shared';
@@ -7,8 +7,7 @@ import { AvailableAppointments, MyAppointments } from '../components/customer/Ap
 import { useServicesSubscription } from '../hooks/useRealtime.js';
 import { useOnSocketReconnect } from '../hooks/useSocketConnection.js';
 import { AlertBanner } from '../components/ui/FeedbackStates.js';
-import { Button } from '../components/ui/Button.js';
-import { useLanguage } from '../i18n/index.js';
+import { useLanguage, hi as hiDict } from '../i18n/index.js';
 import {
   setActiveTicketId,
 } from '../lib/ticketStorage.js';
@@ -20,18 +19,19 @@ export function CitizenServicesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
-  const { t, language, getServiceName, getServiceDescription } = useLanguage();
+  const { t, language, getServiceName } = useLanguage();
 
   const [services, setServices] = useState<ServiceDTO[]>([]);
   const [isLoadingServices, setIsLoadingServices] = useState(true);
   const [servicesError, setServicesError] = useState<string | null>(null);
-
 
   // Modal and issuance state
   const [selectedServiceForConfirmation, setSelectedServiceForConfirmation] = useState<ServiceDTO | null>(null);
   const [contactEmail, setContactEmail] = useState('');
   const [isIssuing, setIsIssuing] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // 1. Fetch available services
   const fetchServices = useCallback(async () => {
@@ -116,7 +116,7 @@ export function CitizenServicesPage() {
   };
 
   // 4. Cancel confirmation dialog
-  const handleCloseConfirmation = () => {
+  const handleCloseConfirmation = useCallback(() => {
     setSelectedServiceForConfirmation(null);
     setIssueError(null);
     if (searchParams.has('serviceId')) {
@@ -124,7 +124,54 @@ export function CitizenServicesPage() {
       nextParams.delete('serviceId');
       setSearchParams(nextParams, { replace: true });
     }
-  };
+  }, [searchParams, setSearchParams]);
+
+  // Focus trap, Escape-to-close, and body scroll lock while modal is open
+  useEffect(() => {
+    if (!selectedServiceForConfirmation) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const panel = modalRef.current;
+    const getFocusable = () =>
+      panel
+        ? Array.from(
+            panel.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]'
+            )
+          ).filter((el) => el.getClientRects().length > 0)
+        : [];
+
+    getFocusable()[0]?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isIssuing) {
+        event.preventDefault();
+        handleCloseConfirmation();
+        return;
+      }
+      if (event.key !== 'Tab' || !panel) return;
+      const items = getFocusable();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      previousFocusRef.current?.focus();
+    };
+  }, [selectedServiceForConfirmation, isIssuing, handleCloseConfirmation]);
 
   // 5. Confirm and execute ticket issuance
   const handleConfirmIssueTicket = async () => {
@@ -300,116 +347,172 @@ export function CitizenServicesPage() {
       </section>
 
       {/* Token Generation Confirmation Modal */}
-      {selectedServiceForConfirmation && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-5 backdrop-blur-xs animate-in fade-in duration-200"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-title"
-        >
-          <div className="service-dialog relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#B8AEA4] bg-white shadow-2xl sm:max-h-[calc(100dvh-2.5rem)]">
-            {/* Modal Header */}
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#0B1730] text-white flex items-center justify-center text-lg font-bold shrink-0">
-                  🏛️
+      {selectedServiceForConfirmation && (() => {
+        const svc = selectedServiceForConfirmation;
+        const codeUpper = (svc.code || '').trim().toUpperCase();
+        const hindiName = hiDict.serviceCatalog[codeUpper]?.name || '';
+        const docsList = svc.requiredDocuments
+          ? svc.requiredDocuments.split('\n').map((item) => item.trim()).filter(Boolean)
+          : [];
+        const hasLocation = Boolean(svc.visitLocation?.trim());
+        const hasHours = Boolean(svc.serviceHours?.trim());
+        const hasAnyVisitInfo = docsList.length > 0 || hasLocation || hasHours;
+        const isQueueOpen = svc.isActive;
+        const isHi = language === 'hi';
+
+        return (
+          <div
+            className="token-modal-overlay"
+            role="presentation"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && !isIssuing) {
+                handleCloseConfirmation();
+              }
+            }}
+          >
+            <div
+              ref={modalRef}
+              className="token-modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="modal-title"
+            >
+              {/* Sticky Header */}
+              <header className="token-modal-header">
+                <div className="token-modal-title-block">
+                  <div className="token-modal-title-row">
+                    <h3 id="modal-title" className="token-modal-title">
+                      {svc.name || getServiceName(svc)}
+                    </h3>
+                    <span className="token-modal-code">{svc.code}</span>
+                  </div>
+                  {hindiName && (
+                    <p className="token-modal-hi" lang="hi">
+                      {hindiName}
+                    </p>
+                  )}
                 </div>
-                <div>
-                  <h3 id="modal-title" className="text-lg font-black text-[#0B1730] tracking-tight">
-                    {t('services.modalConfirmTitle')}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {t('services.modalConfirmSubtitle')}
-                  </p>
+
+                <button
+                  type="button"
+                  onClick={handleCloseConfirmation}
+                  disabled={isIssuing}
+                  className="token-modal-close"
+                  aria-label={t('common.close')}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 6L6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </header>
+
+              {/* Scrollable Middle Content (single column) */}
+              <div className="token-modal-body">
+                {/* Two large figures side by side */}
+                <div className="token-modal-metrics">
+                  <div className="token-modal-metric">
+                    <span className="token-modal-metric-label">
+                      {isHi ? 'अनुमानित प्रतीक्षा' : 'Estimated wait'}
+                    </span>
+                    <strong className="token-modal-metric-value">
+                      ~{svc.avgDurationMinutes} min
+                    </strong>
+                  </div>
+
+                  <div className="token-modal-metric-divider" aria-hidden="true" />
+
+                  <div className="token-modal-metric">
+                    <span className="token-modal-metric-label">
+                      {isHi ? 'कतार स्थिति' : 'Queue status'}
+                    </span>
+                    <strong className="token-modal-metric-value token-modal-status">
+                      <span
+                        className={`token-modal-status-dot ${isQueueOpen ? 'is-open' : 'is-closed'}`}
+                        aria-hidden="true"
+                      />
+                      {isQueueOpen ? (isHi ? 'खुला' : 'Open') : (isHi ? 'बंद' : 'Closed')}
+                    </strong>
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={handleCloseConfirmation}
-                disabled={isIssuing}
-                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg text-sm transition cursor-pointer disabled:opacity-50"
-                aria-label={t('common.close')}
-              >
-                ✕
-              </button>
-            </div>
+                {/* Before your visit */}
+                <section className="token-modal-card" aria-labelledby="visit-preparation-title">
+                  <h4 id="visit-preparation-title" className="token-modal-card-title">
+                    {isHi ? 'आने से पहले तैयारी' : 'Before your visit'}
+                  </h4>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-              <div className="grid items-start gap-4 md:grid-cols-2">
-                <div className="min-w-0 space-y-4">
-            {/* Service Summary Card */}
-            <div className="bg-[#F8FAFC] border border-[#B8AEA4]/80 rounded-xl p-4.5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-base font-black text-[#0B1730]">
-                  {getServiceName(selectedServiceForConfirmation)}
-                </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-[#0B1220] text-white border border-[#0B1220]">
-                  {selectedServiceForConfirmation.code}
-                </span>
-              </div>
+                  {!hasAnyVisitInfo ? (
+                    <p className="token-modal-empty-visit">
+                      {isHi
+                        ? 'दस्तावेज़ की आवश्यकताओं के लिए सेवा केंद्र से संपर्क करें।'
+                        : 'Check document requirements with the service centre.'}
+                    </p>
+                  ) : (
+                    <div className="token-modal-visit-list">
+                      {docsList.length > 0 && (
+                        <div className="token-modal-visit-item">
+                          <svg className="token-modal-visit-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <path d="M14 2v6h6M8 13h8M8 17h5" />
+                          </svg>
+                          <div>
+                            <span className="token-modal-visit-label">
+                              {isHi ? 'ज़रूरी दस्तावेज़' : 'Documents'}
+                            </span>
+                            <ul className="token-modal-docs">
+                              {docsList.map((item, index) => (
+                                <li key={`${index}-${item}`}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      )}
 
-              {getServiceDescription(selectedServiceForConfirmation) && (
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {getServiceDescription(selectedServiceForConfirmation)}
-                </p>
-              )}
+                      {hasLocation && (
+                        <div className="token-modal-visit-item">
+                          <svg className="token-modal-visit-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
+                            <circle cx="12" cy="10" r="2.5" />
+                          </svg>
+                          <div>
+                            <span className="token-modal-visit-label">
+                              {isHi ? 'स्थान' : 'Location'}
+                            </span>
+                            <p className="token-modal-visit-text">{svc.visitLocation}</p>
+                          </div>
+                        </div>
+                      )}
 
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-xs">
-                <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-                    {t('services.modalWaitLabel')}
-                  </span>
-                  <span className="font-bold text-slate-900 text-xs mt-0.5 block">
-                    ~{selectedServiceForConfirmation.avgDurationMinutes} mins
-                  </span>
-                </div>
-                <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-                    Queue Status
-                  </span>
-                  <span className="font-bold text-emerald-700 text-xs mt-0.5 inline-flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {t('common.queueOpen')}
-                  </span>
-                </div>
-              </div>
-            </div>
+                      {hasHours && (
+                        <div className="token-modal-visit-item">
+                          <svg className="token-modal-visit-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7v5l3 2" />
+                          </svg>
+                          <div>
+                            <span className="token-modal-visit-label">
+                              {isHi ? 'समय' : 'Hours'}
+                            </span>
+                            <p className="token-modal-visit-text">{svc.serviceHours}</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
 
-            <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-sm" aria-labelledby="visit-preparation-title">
-              <h4 id="visit-preparation-title" className="font-bold text-slate-900">{language === 'hi' ? 'आने से पहले तैयारी' : 'Before your visit'}</h4>
-              <div>
-                <p className="font-semibold">{language === 'hi' ? 'ज़रूरी दस्तावेज़' : 'Required documents'}</p>
-                {selectedServiceForConfirmation.requiredDocuments?.trim() ? (
-                  <ul className="list-disc pl-5 text-slate-600">
-                    {selectedServiceForConfirmation.requiredDocuments.split('\n').map((item) => item.trim()).filter(Boolean).map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}
-                  </ul>
-                ) : <p className="text-slate-600">{language === 'hi' ? 'जानकारी उपलब्ध नहीं है। केंद्र से पुष्टि करें।' : 'Not provided yet. Please check with the service center.'}</p>}
-              </div>
-              <p><strong>{language === 'hi' ? 'स्थान: ' : 'Location: '}</strong>{selectedServiceForConfirmation.visitLocation || (language === 'hi' ? 'उपलब्ध नहीं' : 'Not provided yet')}</p>
-              <p><strong>{language === 'hi' ? 'समय: ' : 'Hours: '}</strong>{selectedServiceForConfirmation.serviceHours || (language === 'hi' ? 'उपलब्ध नहीं' : 'Not provided yet')}</p>
-            </section>
+                {/* Collapsed Appointment Row */}
+                <AvailableAppointments
+                  serviceId={svc.id}
+                  onBooked={handleCloseConfirmation}
+                  collapsible
+                  hi={isHi}
+                />
 
-                </div>
-                <div className="min-w-0 space-y-4">
-            <AvailableAppointments serviceId={selectedServiceForConfirmation.id} onBooked={handleCloseConfirmation} />
-
-      {/* Notification Contact Details */}
-            <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
-              <div>
-                <h4 className="text-xs font-bold text-[#0B1730] uppercase tracking-wider">
-                  {language === 'hi' ? 'सूचना के लिए ईमेल' : 'Notification Email'}
-                </h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {language === 'hi'
-                    ? 'टोकन पुष्टि, बारी आने और सेवा पूर्ण होने की सूचना के लिए।'
-                    : 'Used for ticket confirmation, your turn, and service completion emails.'}
-                </p>
-              </div>
-              <div className="grid grid-cols-1 gap-3">
-                <div>
-                  <label htmlFor="ticket-contact-email" className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    {language === 'hi' ? 'ईमेल पता' : 'Email Address'}
+                {/* Notification Email */}
+                <div className="token-modal-card">
+                  <label htmlFor="ticket-contact-email" className="token-modal-email-label">
+                    {isHi ? 'सूचना के लिए ईमेल' : 'Email for updates'}
                   </label>
                   <input
                     id="ticket-contact-email"
@@ -418,78 +521,74 @@ export function CitizenServicesPage() {
                     onChange={(e) => setContactEmail(e.target.value)}
                     placeholder="citizen@example.com"
                     disabled={isIssuing}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#0B1730]"
+                    className="token-modal-input"
                   />
                 </div>
-              </div>
-            </div>
 
-                </div>
-              </div>
-            {/* Explainer Note */}
-            <p className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/80 p-3 text-xs leading-relaxed text-slate-600">
-              {t('services.modalNote')}
-            </p>
+                {/* Plain muted note matching real email-only notification behavior */}
+                <p className="token-modal-note">
+                  {isHi
+                    ? 'आप लाइव कतार में जुड़ेंगे। बारी आने पर हम आपको ईमेल भेजेंगे।'
+                    : "You'll join the live queue. We'll email you when it's your turn."}
+                </p>
 
-            {/* Error inside modal if issuance failed */}
-            {issueError && (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                <strong>{t('common.error')}:</strong> {issueError}
-              </div>
-            )}
-
-            </div>
-            {/* Modal Actions */}
-            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleCloseConfirmation}
-                disabled={isIssuing}
-                className="cursor-pointer text-xs px-4 py-2 border-slate-300 text-slate-700 hover:bg-slate-100"
-              >
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                onClick={handleConfirmIssueTicket}
-                disabled={isIssuing}
-                className="cursor-pointer text-xs font-bold px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm inline-flex items-center gap-2"
-              >
-                {isIssuing ? (
-                  <>
-                    <svg
-                      className="animate-spin h-3.5 w-3.5 text-white"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      />
-                    </svg>
-                    <span>{t('services.generatingBtn')}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{t('services.modalConfirmBtn')}</span>
-                  </>
+                {/* Error inside modal if issuance failed */}
+                {issueError && (
+                  <div className="token-modal-error" role="alert">
+                    <strong>{t('common.error')}:</strong> {issueError}
+                  </div>
                 )}
-              </Button>
+              </div>
+
+              {/* Sticky Footer */}
+              <footer className="token-modal-footer">
+                <button
+                  type="button"
+                  onClick={handleCloseConfirmation}
+                  disabled={isIssuing}
+                  className="token-modal-cancel"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmIssueTicket}
+                  disabled={isIssuing}
+                  className="token-modal-submit"
+                >
+                  {isIssuing ? (
+                    <>
+                      <svg
+                        className="token-modal-spinner"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="3.5"
+                          opacity="0.28"
+                        />
+                        <path
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                        />
+                      </svg>
+                      <span>{t('services.generatingBtn')}</span>
+                    </>
+                  ) : (
+                    <span>{isHi ? 'टोकन लें' : 'Get token'}</span>
+                  )}
+                </button>
+              </footer>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
