@@ -260,6 +260,7 @@ export function ServiceGrid({
 
           <div className="relative max-w-md w-full">
             <input
+              id="service-search"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

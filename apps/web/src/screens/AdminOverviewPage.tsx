@@ -434,7 +434,7 @@ export function AdminOverviewPage() {
                   Next Hour Footfall
                 </span>
                 <div className="text-3xl font-black font-mono text-[#18B981]">
-                  {status.predictions === 'ready' ? `+${totalForecastedNextHour}` : statusText(status.predictions)}
+                  {status.predictions === 'ready' ? totalForecastedNextHour : statusText(status.predictions)}
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
                   <span className="text-slate-300">Expected Demand:</span>
@@ -546,7 +546,7 @@ export function AdminOverviewPage() {
                     Today Entries
                   </span>
                   <span className="text-xl font-mono font-black text-emerald-950 block mt-0.5">
-                    {status.footfall === 'ready' ? `+${footfall?.todayCountIn ?? 0}` : statusText(status.footfall)}
+                    {status.footfall === 'ready' ? (footfall?.todayCountIn ?? 0) : statusText(status.footfall)}
                   </span>
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl">
@@ -554,7 +554,7 @@ export function AdminOverviewPage() {
                     Today Exits
                   </span>
                   <span className="text-xl font-mono font-black text-slate-800 block mt-0.5">
-                    {status.footfall === 'ready' ? `-${footfall?.todayCountOut ?? 0}` : statusText(status.footfall)}
+                    {status.footfall === 'ready' ? (footfall?.todayCountOut ?? 0) : statusText(status.footfall)}
                   </span>
                 </div>
               </div>

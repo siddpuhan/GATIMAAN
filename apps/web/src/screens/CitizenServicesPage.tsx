@@ -243,13 +243,13 @@ export function CitizenServicesPage() {
 
       <MyAppointments />
 
-      <section className="service-intro" aria-labelledby="service-intro-title">
-        <div>
-          <span className="home-kicker">01 / {t('services.bannerBadge')}</span>
-          <h1 id="service-intro-title">{t('services.title')}<span style={{ color: '#c8754d' }}>.</span></h1>
+      <section className="service-intro service-intro-refined" aria-labelledby="service-intro-title">
+        <div className="service-banner-heading">
+          <span className="home-kicker">{t('services.bannerBadge')}</span>
+          <h1 id="service-intro-title">{t('services.title')}<span>.</span></h1>
           <p>{t('services.subtitle')}</p>
         </div>
-        <div className="service-intro-number" aria-hidden="true">GATIMAAN / SERVICES</div>
+
       </section>
 
       {/* Standalone Ticket Issuance Error Alert (if outside modal) */}
@@ -274,78 +274,26 @@ export function CitizenServicesPage() {
         />
       </section>
 
-      {/* Citizen Facilitation Information */}
-      <section className="pt-2">
-        <div className="citizen-guidelines bg-white border border-[#B8AEA4] rounded-2xl shadow-xs overflow-hidden">
-          {/* Header */}
-          <div className="p-5 sm:p-6 border-b border-slate-200">
-            <h2 className="text-lg sm:text-xl font-bold text-[#0B1220] tracking-tight">
-              {t('services.guidelinesTitle')}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-normal mt-0.5">
-              {t('services.guidelinesSubtitle')}
-            </p>
-          </div>
-
-          {/* Guideline Items */}
-          <div className="divide-y divide-slate-200">
-            {/* 1. Keep Original Documents Ready */}
-            <div className="p-5 sm:p-6 flex items-start gap-4">
-              <div
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#F8FAFC] border border-slate-300 text-[#0B1220] font-bold flex items-center justify-center shrink-0 text-xs sm:text-sm shadow-2xs"
-                aria-hidden="true"
-              >
-                1
-              </div>
-              <div className="max-w-4xl space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-bold text-[#0B1220]">
-                  {t('services.docReadyTitle')}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                  {t('services.docReadyDesc')}
-                </p>
-              </div>
-            </div>
-
-            {/* 2. Desk Summoning & Callouts */}
-            <div className="p-5 sm:p-6 flex items-start gap-4">
-              <div
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#F8FAFC] border border-slate-300 text-[#0B1220] font-bold flex items-center justify-center shrink-0 text-xs sm:text-sm shadow-2xs"
-                aria-hidden="true"
-              >
-                2
-              </div>
-              <div className="max-w-4xl space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-bold text-[#0B1220]">
-                  {t('services.summonTitle')}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                  {t('services.summonDesc')}
-                </p>
-              </div>
-            </div>
-
-            {/* 3. Need Assistance? */}
-            <div className="p-5 sm:p-6 flex items-start gap-4">
-              <div
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#F8FAFC] border border-slate-300 text-[#0B1220] font-bold flex items-center justify-center shrink-0 text-xs sm:text-sm shadow-2xs"
-                aria-hidden="true"
-              >
-                3
-              </div>
-              <div className="max-w-4xl space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-bold text-[#0B1220]">
-                  {t('services.assistTitle')}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                  {t('services.assistDesc')}
-                </p>
-              </div>
-            </div>
-          </div>
+      <section className="visit-guidelines" aria-labelledby="guidelines-title">
+        <div className="visit-guidelines-heading">
+          <span>{language === 'hi' ? 'आपकी यात्रा' : 'YOUR VISIT'}</span>
+          <h2 id="guidelines-title">{t('services.guidelinesTitle')}</h2>
+          <p>{t('services.guidelinesSubtitle')}</p>
+        </div>
+        <div className="visit-guidelines-grid">
+          {([
+            ['01', 'services.docReadyTitle', 'services.docReadyDesc'],
+            ['02', 'services.summonTitle', 'services.summonDesc'],
+            ['03', 'services.assistTitle', 'services.assistDesc'],
+          ] as const).map(([number, title, description]) => (
+            <article key={number}>
+              <span>{number}</span>
+              <h3>{t(title)}</h3>
+              <p>{t(description)}</p>
+            </article>
+          ))}
         </div>
       </section>
-
       {/* Token Generation Confirmation Modal */}
       {selectedServiceForConfirmation && (() => {
         const svc = selectedServiceForConfirmation;

@@ -302,7 +302,7 @@ export function AdminAnalyticsPage() {
             Today’s Total Influx
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-600">
-            +{footfall?.todayCountIn ?? 0}
+            {footfall?.todayCountIn ?? 0}
           </div>
           <p className="text-xs text-slate-500">Physical arrivals logged</p>
         </div>

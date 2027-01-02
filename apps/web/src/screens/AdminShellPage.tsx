@@ -25,7 +25,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
     description: 'Admin Command Centre',
   },
   '/admin/queue': {
-    title: 'Queue Desk Cockpit',
+    title: 'Queue Desk',
     description: 'Operator desk workspace, citizen summoning, and live facilitation processing',
   },
   '/admin/services': {
@@ -45,8 +45,8 @@ const ROUTE_META: Record<string, RouteMeta> = {
     description: 'Department service times, operator efficiency, and throughput benchmarks',
   },
   '/admin/predictions': {
-    title: 'Predictive Demand Engine',
-    description: 'AI-driven queue rush forecasting and automated desk staffing suggestions',
+    title: 'Demand forecast',
+    description: 'Queue demand estimates and desk staffing suggestions',
   },
   '/admin/settings': {
     title: 'Center & System Settings',
@@ -74,11 +74,10 @@ export function AdminShellPage() {
   };
 
   return (
-    <div className="admin-workspace min-h-screen w-full flex flex-col font-sans antialiased text-slate-900">
+    <div className="admin-workspace admin-light min-h-screen w-full flex flex-col font-sans antialiased text-slate-900">
       {/* Admin Top Header */}
       <AdminTopHeader
         title={currentMeta.title}
-        description={currentMeta.description}
         onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
       />
 

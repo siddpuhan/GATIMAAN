@@ -184,7 +184,7 @@ export function FootfallIntelligencePage() {
             Today’s Total Entries
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-600">
-            +{summary?.todayCountIn ?? 0}
+            {summary?.todayCountIn ?? 0}
           </div>
           <p className="text-xs text-slate-500">Entries recorded today</p>
         </div>

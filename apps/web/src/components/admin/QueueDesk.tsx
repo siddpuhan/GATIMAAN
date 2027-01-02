@@ -497,7 +497,7 @@ export function QueueDesk() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="queue-desk-light space-y-6">
       {/* Toast Feedback Messages */}
       <div className="fixed top-16 right-6 z-50 max-w-sm w-full space-y-2 pointer-events-none">
         {error && (
@@ -536,6 +536,76 @@ export function QueueDesk() {
       </div>
 
       {/* Operational Cockpit 65/35 Split Layout */}
+      <div className="queue-desk-selectors">
+          {/* Desk Session Controller Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Desk & Shift Controller</CardTitle>
+              <CardDescription>Select active hardware counter and shift state</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Active Service Desk
+                </label>
+                <select
+                  value={selectedCounterId || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedCounterId(val);
+                    sessionStorage.setItem(STORAGE_COUNTER_KEY, val);
+                    setError(null);
+                    setSuccessMsg(null);
+                  }}
+                  disabled={isActionPending}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
+                >
+                  {counters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Counter #{c.counterNumber} — {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Assigned Service Queue Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Assigned Service Queue</CardTitle>
+              <CardDescription>Department service queue operated by this desk</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Operating Service
+                </label>
+                <select
+                  value={selectedServiceId}
+                  onChange={(e) => {
+                    setSelectedServiceId(e.target.value);
+                    setError(null);
+                  }}
+                  disabled={isActionPending}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
+                >
+                  {services.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      [{s.prefix}] {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                {selectedService
+                  ? `Desk operates the ${selectedService.name} queue.`
+                  : 'Desk operates the queue of the selected department service.'}
+              </p>
+            </CardContent>
+          </Card>
+
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT ~65% (8 cols): Current Desk / Serving Token Cockpit */}
         <div className="lg:col-span-8 space-y-5">
@@ -572,12 +642,12 @@ export function QueueDesk() {
 
             {/* Active Ticket Hero Cockpit */}
             {activeTicket ? (
-              <div className="p-6 bg-slate-900 text-white rounded-2xl shadow-sm space-y-5 border border-slate-800">
+              <div className="queue-now-serving p-6 bg-slate-900 text-white rounded-2xl shadow-sm space-y-5 border border-slate-800">
                 <div className="flex items-center justify-between text-xs text-slate-300 border-b border-slate-800 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span className="uppercase font-bold tracking-wider text-[10px] text-slate-300">
-                      {activeTicket.status === TicketStatus.CALLED ? 'Token Summoned to Desk' : 'Service in Progress'}
+                      {activeTicket.status === TicketStatus.CALLED ? 'Called to counter' : 'Now serving'}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -693,7 +763,7 @@ export function QueueDesk() {
                   🪑
                 </div>
                 <div className="max-w-md mx-auto space-y-1">
-                  <h4 className="text-lg font-bold text-slate-900">Desk Standby · Ready for Next Citizen</h4>
+                  <h4 className="text-lg font-bold text-slate-900">Ready to call next</h4>
                   <p className="text-xs text-slate-500 leading-relaxed">
                     Desk #{selectedCounter?.counterNumber || '-'} is open and waiting. Click the primary button
                     below to summon the next citizen according to FIFO priority.
@@ -722,11 +792,11 @@ export function QueueDesk() {
                     onClick={handleCallNext}
                     isLoading={isActionPending && actionType === 'callNext'}
                     loadingText="Calling Next Citizen..."
-                    disabled={isActionPending || !hasActiveSession}
-                    className="px-10 py-4 text-sm sm:text-base font-extrabold shadow-md mx-auto"
+                    disabled={isActionPending || !hasActiveSession || !selectedCounterId || queueMetrics?.waitingCount === 0}
+                    className="queue-call-next px-10 py-4 text-sm sm:text-base font-extrabold mx-auto"
                   >
-                    <span>📢 CALL NEXT CITIZEN</span>
-                    <span>→</span>
+                    <span>Call next</span>
+                    <span aria-hidden="true">→</span>
                   </Button>
                 </div>
               </div>
@@ -736,74 +806,6 @@ export function QueueDesk() {
 
         {/* RIGHT ~35% (4 cols): Persistent Telemetry Rail */}
         <div className="lg:col-span-4 space-y-4">
-          {/* Desk Session Controller Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Desk & Shift Controller</CardTitle>
-              <CardDescription>Select active hardware counter and shift state</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Active Service Desk
-                </label>
-                <select
-                  value={selectedCounterId || ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSelectedCounterId(val);
-                    sessionStorage.setItem(STORAGE_COUNTER_KEY, val);
-                    setError(null);
-                    setSuccessMsg(null);
-                  }}
-                  disabled={isActionPending}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
-                >
-                  {counters.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Counter #{c.counterNumber} — {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Assigned Service Queue Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Assigned Service Queue</CardTitle>
-              <CardDescription>Department service queue operated by this desk</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Operating Service
-                </label>
-                <select
-                  value={selectedServiceId}
-                  onChange={(e) => {
-                    setSelectedServiceId(e.target.value);
-                    setError(null);
-                  }}
-                  disabled={isActionPending}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
-                >
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      [{s.prefix}] {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                {selectedService
-                  ? `Desk operates the ${selectedService.name} queue.`
-                  : 'Desk operates the queue of the selected department service.'}
-              </p>
-            </CardContent>
-          </Card>
-
           {/* Live Queue Telemetry Metrics */}
           <Card>
             <CardHeader>
@@ -812,8 +814,8 @@ export function QueueDesk() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
-                  <span className="text-[10px] text-slate-500 block uppercase font-semibold">Waiting Citizens</span>
+                <div className="queue-waiting-metric p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
+                  <span className="text-[10px] text-slate-500 block uppercase font-semibold">Waiting citizens</span>
                   <span className="text-xl font-black font-mono text-slate-900 block mt-0.5">
                     {queueMetrics?.waitingCount ?? 0}
                   </span>

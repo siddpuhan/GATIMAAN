@@ -1,3 +1,4 @@
+import { LayoutDashboard, ListOrdered, Files, PanelsTopLeft, Footprints, ChartColumn, TrendingUp, Settings, type LucideIcon } from 'lucide-react';
 import React, { useMemo } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useUser } from '@clerk/clerk-react';
@@ -11,7 +12,7 @@ interface AdminSidebarProps {
 interface NavItem {
   name: string;
   path: string;
-  icon: string;
+  icon: LucideIcon;
   exact?: boolean;
 }
 
@@ -24,29 +25,29 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
-      { name: 'Overview', path: '/admin', icon: '◫', exact: true },
-      { name: 'Queue Desk', path: '/admin/queue', icon: '▤' },
+      { name: 'Queue Desk', path: '/admin/queue', icon: ListOrdered },
+      { name: 'Overview', path: '/admin', icon: LayoutDashboard, exact: true },
     ],
   },
   {
     groupName: 'CONFIGURE',
     items: [
-      { name: 'Services', path: '/admin/services', icon: '▧' },
-      { name: 'Counters & Desks', path: '/admin/counters', icon: '▥' },
+      { name: 'Services', path: '/admin/services', icon: Files },
+      { name: 'Counters & Desks', path: '/admin/counters', icon: PanelsTopLeft },
     ],
   },
   {
     groupName: 'INSIGHT',
     items: [
-      { name: 'Footfall', path: '/admin/footfall', icon: '◉' },
-      { name: 'Analytics', path: '/admin/analytics', icon: '↗' },
-      { name: 'Predictions', path: '/admin/predictions', icon: '✳' },
+      { name: 'Footfall', path: '/admin/footfall', icon: Footprints },
+      { name: 'Analytics', path: '/admin/analytics', icon: ChartColumn },
+      { name: 'Predictions', path: '/admin/predictions', icon: TrendingUp },
     ],
   },
   {
     groupName: 'SYSTEM',
     items: [
-      { name: 'Settings', path: '/admin/settings', icon: '⚙' },
+      { name: 'Settings', path: '/admin/settings', icon: Settings },
     ],
   },
 ];
@@ -55,7 +56,7 @@ const OPERATOR_NAV_GROUPS: NavGroup[] = [
   {
     groupName: 'OPERATE',
     items: [
-      { name: 'Queue Desk', path: '/admin/queue', icon: '▤' },
+      { name: 'Queue Desk', path: '/admin/queue', icon: ListOrdered },
     ],
   },
 ];
@@ -92,7 +93,7 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
         {/* Brand Header */}
         <div className="p-4 sm:p-5 border-b border-slate-800/80 flex items-center justify-between">
           <Link to={homePath} className="flex items-center gap-2.5 group" onClick={onCloseMobile}>
-            <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 text-white flex items-center justify-center font-black text-sm group-hover:bg-slate-700 transition">
+            <div className="admin-brand-mark w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 text-white flex items-center justify-center font-black text-sm group-hover:bg-slate-700 transition">
               G
             </div>
             <div>
@@ -139,8 +140,8 @@ export function AdminSidebar({ isOpen, onCloseMobile }: AdminSidebarProps) {
                       }`
                     }
                   >
-                    <span className="text-sm opacity-80" aria-hidden="true">
-                      {item.icon}
+                    <span className="admin-sidebar-icon shrink-0" aria-hidden="true">
+                      <item.icon size={18} strokeWidth={2.2} />
                     </span>
                     <span className="truncate">{item.name}</span>
                   </NavLink>

@@ -158,7 +158,7 @@ export function AdminPredictionsPage() {
   }, [predictions]);
 
   if (isLoading) {
-    return <LoadingState message="Loading Predictive Demand Engine..." />;
+    return <LoadingState message="Loading Demand forecast..." />;
   }
 
   if (error) {
@@ -176,7 +176,7 @@ export function AdminPredictionsPage() {
       {/* 1. Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1220] tracking-tight">Predictive Demand Engine</h1>
+          <h1 className="text-2xl font-bold text-[#0B1220] tracking-tight">Demand forecast</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Statistical rush forecasting, expected citizen arrivals, and automated desk staffing suggestions
           </p>
@@ -249,7 +249,7 @@ export function AdminPredictionsPage() {
             Projected Next Hour
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-600">
-            +{totalForecastedNextHour}
+            {totalForecastedNextHour}
           </div>
           <p className="text-xs text-slate-500">Expected citizen arrivals</p>
         </div>
@@ -308,7 +308,7 @@ export function AdminPredictionsPage() {
                     <th className="py-3 px-4">Prefix</th>
                     <th className="py-3 px-4">Service Department</th>
                     <th className="py-3 px-4 text-center">Waiting (Observed)</th>
-                    <th className="py-3 px-4 text-center">Active Desks</th>
+                    <th className="py-3 px-4 text-center">Active desks across centre</th>
                     <th className="py-3 px-4 text-center">Projected Influx</th>
                     <th className="py-3 px-4 text-center">Est. Wait Time</th>
                     <th className="py-3 px-4 text-center">Demand Tier</th>
@@ -347,7 +347,7 @@ export function AdminPredictionsPage() {
                       {/* Projected Influx */}
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <span className="font-mono font-bold text-emerald-700">
-                          +{pred.forecastedFootfallNextHour}
+                          {pred.forecastedFootfallNextHour}
                         </span>
                       </td>
 
