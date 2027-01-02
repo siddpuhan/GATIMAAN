@@ -157,15 +157,15 @@ export function CitizenFooter() {
           </div>
         </div>
 
-        {/* BOTTOM: Thin divider, copyright, MP Online prototype note, and Back to top button */}
+        {/* BOTTOM: Thin divider, copyright, service description, and Back to top button */}
         <div className="typo-footer-bottom">
           <div className="typo-footer-legal">
             <span>© 2027 GATIMAAN</span>
             <span className="typo-legal-dot" aria-hidden="true">·</span>
             <span>
               {hi
-                ? 'MP Online समस्या कथन के लिए प्रोटोटाइप'
-                : 'Prototype for MP Online problem statement'}
+                ? 'सार्वजनिक सेवाओं के लिए कतार प्रबंधन'
+                : 'Public service queue management'}
             </span>
           </div>
 
